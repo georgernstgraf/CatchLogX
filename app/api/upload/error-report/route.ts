@@ -1,17 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAuth } from "@/lib/auth-middleware";
+import { withAuth } from "@/lib/auth-middleware";
 import { getArchive, pruneArchives } from "@/lib/errorArchive";
 
 /**
  * Streams the annotated error files of a failed bulk upload (#88). The archive
  * lives in memory under a short-lived token and is never persisted.
  */
-export async function GET(req: NextRequest) {
-  const authResult = await requireAuth(req);
-  if (authResult instanceof NextResponse) {
-    return authResult;
-  }
-
+export const GET = withAuth(async (req: NextRequest) => {
   pruneArchives();
 
   const token = req.nextUrl.searchParams.get("token");
@@ -34,4 +29,4 @@ export async function GET(req: NextRequest) {
       "Content-Length": archive.length.toString(),
     },
   });
-}
+});

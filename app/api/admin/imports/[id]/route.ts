@@ -1,23 +1,20 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAdminAuth } from "@/lib/admin-middleware";
+import { withAdminAuth } from "@/lib/admin-middleware";
+import type { SessionData } from "@/lib/session";
 import { deleteImport } from "@/services/importService";
 
 /** Deletes any import (admin view, #202). */
-export async function DELETE(
+export const DELETE = withAdminAuth(async (
   request: NextRequest,
+  sessionData: SessionData,
   context: { params: Promise<{ id: string }> },
-) {
-  const authResult = await requireAdminAuth(request);
-  if (authResult instanceof NextResponse) {
-    return authResult;
-  }
-
+) => {
   try {
     const { id } = await context.params;
 
     const result = await deleteImport(id, {
-      id: authResult.user.id,
-      role: authResult.user.role,
+      id: sessionData.user.id,
+      role: sessionData.user.role,
     });
 
     if (result.notFound) {
@@ -46,4 +43,4 @@ export async function DELETE(
       { status: 500 },
     );
   }
-}
+});

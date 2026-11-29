@@ -1,14 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAdminAuth } from "@/lib/admin-middleware";
+import { withAdminAuth } from "@/lib/admin-middleware";
 import { createFishSpecies, listFishSpecies } from "@/services/fishSpeciesService";
 
 /** Lists all fish species with their catch counts. */
-export async function GET(request: NextRequest) {
-  const authResult = await requireAdminAuth(request);
-  if (authResult instanceof NextResponse) {
-    return authResult;
-  }
-
+export const GET = withAdminAuth(async () => {
   try {
     const fishSpecies = await listFishSpecies();
     return NextResponse.json({ fishSpecies }, { status: 200 });
@@ -19,15 +14,10 @@ export async function GET(request: NextRequest) {
       { status: 500 },
     );
   }
-}
+});
 
 /** Creates a fish species. */
-export async function POST(request: NextRequest) {
-  const authResult = await requireAdminAuth(request);
-  if (authResult instanceof NextResponse) {
-    return authResult;
-  }
-
+export const POST = withAdminAuth(async (request: NextRequest) => {
   try {
     const body = await request.json();
     const speciesName =
@@ -68,4 +58,4 @@ export async function POST(request: NextRequest) {
       { status: 500 },
     );
   }
-}
+});

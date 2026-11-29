@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAdminAuth } from "@/lib/admin-middleware";
+import { withAdminAuth } from "@/lib/admin-middleware";
+import type { SessionData } from "@/lib/session";
 import { listSpeciesImports } from "@/services/fishSpeciesService";
 
 /**
@@ -8,15 +9,11 @@ import { listSpeciesImports } from "@/services/fishSpeciesService";
  * Loaded on demand when the admin expands the catch count in the species
  * table, so the species list itself stays one query.
  */
-export async function GET(
+export const GET = withAdminAuth(async (
   request: NextRequest,
+  _sessionData: SessionData,
   context: { params: Promise<{ id: string }> },
-) {
-  const authResult = await requireAdminAuth(request);
-  if (authResult instanceof NextResponse) {
-    return authResult;
-  }
-
+) => {
   try {
     const { id: rawId } = await context.params;
     const id = Number(rawId);
@@ -44,4 +41,4 @@ export async function GET(
       { status: 500 },
     );
   }
-}
+});

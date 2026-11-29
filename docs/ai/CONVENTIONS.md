@@ -48,8 +48,8 @@ Follow these without question. Do not deviate unless explicitly told.
 ## Auth Pattern
 - Wrap protected pages in `<ProtectedRoute>`
 - Use `useAuth()` hook from `@/components/AuthProvider` for client-side user state
-- Use `withAuth()` or `requireAuth()` from `@/lib/auth-middleware` for API route protection
-- Use `withAdminAuth()` or `requireAdminAuth()` from `@/lib/admin-middleware` for admin-only routes
+- Protect API routes by wrapping the handler: `export const GET = withAuth(async (request, sessionData, context) => …)` from `@/lib/auth-middleware` (#98)
+- Admin-only routes use `withAdminAuth()` from `@/lib/admin-middleware` the same way. Do not hand-roll `requireX()` + `instanceof NextResponse` in route handlers (#98)
 - `middleware.ts` provides an additional cookie-check layer at the edge for `/api/admin/*`
 
 ## Styling

@@ -1,17 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAdminAuth } from "@/lib/admin-middleware";
+import { withAdminAuth } from "@/lib/admin-middleware";
+import type { SessionData } from "@/lib/session";
 import { getContentType, getImportFile } from "@/services/importService";
 
 /** Downloads the stored original file of an import (#202). */
-export async function GET(
+export const GET = withAdminAuth(async (
   request: NextRequest,
+  _sessionData: SessionData,
   context: { params: Promise<{ id: string }> },
-) {
-  const authResult = await requireAdminAuth(request);
-  if (authResult instanceof NextResponse) {
-    return authResult;
-  }
-
+) => {
   try {
     const { id } = await context.params;
 
@@ -32,4 +29,4 @@ export async function GET(
     console.error("Download error:", error);
     return NextResponse.json({ error: "File not found" }, { status: 404 });
   }
-}
+});

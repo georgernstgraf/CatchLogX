@@ -1,14 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAdminAuth } from "@/lib/admin-middleware";
+import { withAdminAuth } from "@/lib/admin-middleware";
+import type { SessionData } from "@/lib/session";
 import { createUser } from "@/services/adminService";
 
-export async function POST(request: NextRequest) {
-  const authResult = await requireAdminAuth(request);
-  if (authResult instanceof NextResponse) {
-    return authResult;
-  }
-  const sessionData = authResult;
-
+export const POST = withAdminAuth(async (
+  request: NextRequest,
+  sessionData: SessionData,
+) => {
   try {
     const body = await request.json();
     const { username, email, password } = body;
@@ -43,4 +41,4 @@ export async function POST(request: NextRequest) {
       { status: 500 },
     );
   }
-}
+});

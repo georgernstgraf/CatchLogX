@@ -1,13 +1,8 @@
-import { NextRequest, NextResponse } from "next/server";
-import { requireAdminAuth } from "@/lib/admin-middleware";
+import { NextResponse } from "next/server";
+import { withAdminAuth } from "@/lib/admin-middleware";
 import { fetchAllData } from "@/services/adminService";
 
-export async function GET(request: NextRequest) {
-  const authResult = await requireAdminAuth(request);
-  if (authResult instanceof NextResponse) {
-    return authResult;
-  }
-
+export const GET = withAdminAuth(async () => {
   try {
     const { imports, users } = await fetchAllData();
 
@@ -25,4 +20,4 @@ export async function GET(request: NextRequest) {
       { status: 500 },
     );
   }
-}
+});
