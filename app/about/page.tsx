@@ -12,24 +12,58 @@ type Contributor = {
   email?: string;
 };
 
-const developmentTeam: Contributor[] = [
+type TeamGeneration = {
+  title: string;
+  period: string;
+  members: Contributor[];
+};
+
+const currentTeam: TeamGeneration = {
+  title: "Thesis Team 2026/27",
+  period: "since September 2026",
+  members: [
+    {
+      name: "Dominic Daniel Schmidinger",
+      role: "Backend & Project Coordination",
+    },
+    {
+      name: "Rodion Bal",
+      role: "Database & Data Quality",
+    },
+    {
+      name: "Alexander Biegel",
+      role: "Frontend Developer",
+    },
+    {
+      name: "Jakob Cezawa",
+      role: "Testing, Security & Operations",
+    },
+  ],
+};
+
+// Former teams, newest first. Append a new entry when a team hands over.
+const teamHistory: TeamGeneration[] = [
   {
-    name: "Arman Sarrafi-Nour",
-    role: "Project Lead & Backend Developer",
-    email: "arman.sarrafi28@gmail.com",
-  },
-  {
-    name: "Maxima Simons",
-    role: "Vice Project Lead & Software Security",
-  },
-  {
-    name: "Tadeáš Reindl",
-    role: "Head of UI/UX & Frontend Developer",
-    email: "tadeas.reindl@gmail.com",
-  },
-  {
-    name: "Burak Bingöl",
-    role: "Database Engineer & Software Architecture",
+    title: "Thesis Team 2025/26",
+    period: "September 2025 – June 2026",
+    members: [
+      {
+        name: "Arman Sarrafi-Nour",
+        role: "Project Lead & Backend Developer",
+      },
+      {
+        name: "Maxima Simons",
+        role: "Vice Project Lead & Software Security",
+      },
+      {
+        name: "Tadeáš Reindl",
+        role: "Head of UI/UX & Frontend Developer",
+      },
+      {
+        name: "Burak Bingöl",
+        role: "Database Engineer & Software Architecture",
+      },
+    ],
   },
 ];
 
@@ -71,6 +105,16 @@ function ContributorCard({ contributor }: { contributor: Contributor }) {
   );
 }
 
+function ContributorGrid({ contributors }: { contributors: Contributor[] }) {
+  return (
+    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      {contributors.map((contributor) => (
+        <ContributorCard key={contributor.name} contributor={contributor} />
+      ))}
+    </div>
+  );
+}
+
 function AboutPageContent() {
   // Each variable is accessed statically so Next can inline it at build time;
   // a dynamic `process.env[name]` lookup would be undefined in the browser.
@@ -103,34 +147,50 @@ function AboutPageContent() {
 
           <div className="rounded-xl border border-[#c7e0e0] dark:border-[#2d4257] bg-[#e8f3f3] dark:bg-[#1f2f3e] p-6 mb-8">
             <p className="text-sm md:text-base text-[#235457] dark:text-[#b8d6d8] leading-relaxed">
-              The project CatchLogX was developed as the thesis project of the
-              development team at HTL Spengergasse in the schoolyear 2025/26. In
-              case there should be any issues occurring or there should be
-              requests for new features or enhancements of existing ones, kindly
-              open a GitHub issue in the repository of the project. It can be
-              found under
+              CatchLogX is developed as a thesis project at HTL Spengergasse
+              for the Institute of Hydrobiology at BOKU Wien. It was started
+              by the thesis team of 2025/26 and is continued by the current
+              team. In case there should be any issues occurring or there
+              should be requests for new features or enhancements of existing
+              ones, kindly open a GitHub issue in the repository of the
+              project. It can be found under
               <a
-                href="https://github.com/AlphaVIE/CatchLogX"
+                href="https://github.com/georgernstgraf/CatchLogX"
                 target="_blank"
                 rel="noreferrer"
                 className="ml-1 font-semibold text-[#357174] hover:text-[#2a5a5d]"
               >
-                https://github.com/AlphaVIE/CatchLogX
+                https://github.com/georgernstgraf/CatchLogX
               </a>
               .
             </p>
           </div>
 
           <section className="mb-10">
-            <h2 className="text-2xl font-semibold text-gray-900 dark:text-gray-100 mb-4">
+            <h2 className="text-2xl font-semibold text-gray-900 dark:text-gray-100">
               Development Team
             </h2>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {developmentTeam.map((contributor) => (
-                <ContributorCard
-                  key={contributor.name}
-                  contributor={contributor}
-                />
+            <p className="mt-1 mb-4 text-sm text-gray-500 dark:text-gray-400">
+              {currentTeam.title} · {currentTeam.period}
+            </p>
+            <ContributorGrid contributors={currentTeam.members} />
+          </section>
+
+          <section className="mb-10">
+            <h2 className="text-2xl font-semibold text-gray-900 dark:text-gray-100 mb-4">
+              Project History
+            </h2>
+            <div className="space-y-6 border-l-2 border-[#c7e0e0] dark:border-[#2d4257] pl-4 md:pl-6">
+              {teamHistory.map((generation) => (
+                <div key={generation.title}>
+                  <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">
+                    {generation.title}
+                  </h3>
+                  <p className="mt-1 mb-3 text-sm text-gray-500 dark:text-gray-400">
+                    {generation.period}
+                  </p>
+                  <ContributorGrid contributors={generation.members} />
+                </div>
               ))}
             </div>
           </section>
@@ -139,14 +199,7 @@ function AboutPageContent() {
             <h2 className="text-2xl font-semibold text-gray-900 dark:text-gray-100 mb-4">
               Special Thanks To
             </h2>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {specialThanks.map((contributor) => (
-                <ContributorCard
-                  key={contributor.name}
-                  contributor={contributor}
-                />
-              ))}
-            </div>
+            <ContributorGrid contributors={specialThanks} />
           </section>
         </div>
       </div>
