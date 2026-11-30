@@ -589,8 +589,10 @@ Superuser-Slots.
       `EBADENGINE`-Warnung für vitest 5.1.2, ohne Folgen). Auf 24 erst, wenn `claw`
       und die Prod-Laufzeit (`node-v22.23.3`) mitziehen.
     - **Reset-Mail auf Dev belegen**: temporärer Nutzer mit eigener Adresse, danach
-      löschen — Dev trägt Prod-Daten mit echten Nutzer-Mails. Braucht den Dev-Admin-
-      Login und für das Log den Knock auf `claw`, also Jakob selbst.
+      löschen — Dev trägt Prod-Daten mit echten Nutzer-Mails. Jakob hat keinen
+      App-Account auf Dev (nur SSH als `catchlogx`), deshalb wartet der Test auf
+      Georg: entweder ein persönlicher Account für Jakob (dann reicht
+      `POST /api/forgot-password` mit dessen Username) oder Georg testet selbst.
     - **#174 Rest**: eslint 10, typescript 7, lucide-react 1.x als eigene Commits.
     - Klein: Die Runs warnen „Node.js 20 is deprecated“ für `actions/checkout@v4`
       und `actions/setup-node@v4` (Laufzeit der Actions, nicht unsere Node-Version).
