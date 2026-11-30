@@ -11,8 +11,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     imports: { create: vi.fn(), findFirst: vi.fn(), findMany: vi.fn() },
-    riverSite: { upsert: vi.fn() },
-    sampling: { create: vi.fn() },
+    riverSite: { upsert: vi.fn(), findMany: vi.fn() },
+    sampling: { create: vi.fn(), findMany: vi.fn() },
     fishSpecies: { findMany: vi.fn() },
     fishCatch: { findMany: vi.fn(), createMany: vi.fn() },
     $transaction: vi.fn(),
@@ -141,6 +141,8 @@ describe("upload pipeline (in-memory fixture)", () => {
       masterSpecies.map(({ id, speciesName }) => ({ id, speciesName })) as any,
     );
     vi.mocked(prisma.imports.findMany).mockResolvedValue([]);
+    vi.mocked(prisma.riverSite.findMany).mockResolvedValue([]);
+    vi.mocked(prisma.sampling.findMany).mockResolvedValue([]);
     vi.mocked(prisma.imports.findFirst).mockResolvedValue(null);
     vi.mocked(prisma.imports.create).mockImplementation((async ({ data }: any) => ({
       id: "imp-1",
@@ -155,7 +157,7 @@ describe("upload pipeline (in-memory fixture)", () => {
   });
 
   it("passes the upload validation", () => {
-    const file = validateWorkbook("fixture.xlsx", fixture, speciesIndex);
+    const file = validateWorkbook("2026-11-30_fixture.xlsx", fixture, speciesIndex);
 
     expect(file.structuralError).toBeUndefined();
     expect(file.errors).toEqual([]);
@@ -164,7 +166,7 @@ describe("upload pipeline (in-memory fixture)", () => {
 
   it("imports every row into one sampling and stores the original file", async () => {
     const result = await processBulkUpload(
-      [{ fileName: "fixture.xlsx", buffer: fixture }],
+      [{ fileName: "2026-11-30_fixture.xlsx", buffer: fixture }],
       "u1",
     );
 
@@ -173,7 +175,7 @@ describe("upload pipeline (in-memory fixture)", () => {
 
     expect(result.report[0]).toMatchObject({ status: "passed", totalRows: 3 });
     expect(result.imports).toEqual([
-      expect.objectContaining({ id: "imp-1", fileName: "fixture.xlsx", rowCount: 3 }),
+      expect.objectContaining({ id: "imp-1", fileName: "2026-11-30_fixture.xlsx", rowCount: 3 }),
     ]);
     expect(result.samplings).toBe(1);
     expect(result.catches).toBe(3);
@@ -182,9 +184,9 @@ describe("upload pipeline (in-memory fixture)", () => {
     expect(prisma.imports.create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
-          fileName: "fixture.xlsx",
+          fileName: "2026-11-30_fixture.xlsx",
           rowCount: 3,
-          blob: { create: expect.objectContaining({ fileName: "fixture.xlsx" }) },
+          blob: { create: expect.objectContaining({ fileName: "2026-11-30_fixture.xlsx" }) },
         }),
       }),
     );
@@ -211,7 +213,7 @@ describe("upload pipeline (in-memory fixture)", () => {
     );
 
     const result = await processBulkUpload(
-      [{ fileName: "fixture.xlsx", buffer: fixture }],
+      [{ fileName: "2026-11-30_fixture.xlsx", buffer: fixture }],
       "u1",
     );
 

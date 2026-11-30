@@ -172,6 +172,13 @@ erroring file rejects the whole bulk.
   a repeated tag is allowed; a different species for the same tag is not.
 - The database PIT check runs in one batched lookup per bulk (not one query per
   tag) and runs even when the file already has other errors (#102).
+- **File name and sampling** (#219): the file name must carry the delivery date
+  (`YYYY-MM-DD`, `lib/importFileName.ts`, also checked on the upload page) and
+  must not be imported yet — both checked before any file is parsed (400 / 409).
+  After validation, a file is refused with 409 when any of its samplings
+  (site code + date) already exists or appears in an earlier file of the same
+  upload. Unique indexes on `Imports.fileName` and `samplings(siteId, catchDate)`
+  close the race with a parallel upload (`P2002` → `ImportConflictError` → 409).
 - **Duplicate bytes** are rejected globally: the sha256 of the received file is
   checked against every `Imports` row (a deleted import leaves no row, #184) and
   within the bulk, and re-checked under an advisory lock inside the write

@@ -32,6 +32,7 @@ import { buildSpeciesIndex } from "@/lib/fishSpecies";
 import type { CellValue } from "@/lib/excelRows";
 import {
   DuplicateImportError,
+  ImportConflictError,
   buildCatchData,
   buildRiverSiteData,
   buildSamplingData,
@@ -455,6 +456,42 @@ describe("writeImports", () => {
     ).rejects.toBeInstanceOf(DuplicateImportError);
 
     expect(prisma.fishCatch.createMany).not.toHaveBeenCalled();
+  });
+
+  it.each(["imports", "sampling"] as const)(
+    "turns a unique violation on %s into an ImportConflictError (#219)",
+    async (model) => {
+      const unique = Object.assign(new Error("Unique constraint failed"), {
+        code: "P2002",
+      });
+      if (model === "imports") {
+        vi.mocked(prisma.imports.create).mockRejectedValueOnce(unique);
+      } else {
+        vi.mocked(prisma.sampling.create).mockRejectedValueOnce(unique);
+      }
+
+      await expect(
+        writeImports(
+          [{ fileName: "a.xlsx", buffer: workbook([row()]) }],
+          "u1",
+          "batch-1",
+          species,
+        ),
+      ).rejects.toBeInstanceOf(ImportConflictError);
+    },
+  );
+
+  it("rethrows other database errors unchanged", async () => {
+    vi.mocked(prisma.sampling.create).mockRejectedValueOnce(new Error("database down"));
+
+    await expect(
+      writeImports(
+        [{ fileName: "a.xlsx", buffer: workbook([row()]) }],
+        "u1",
+        "batch-1",
+        species,
+      ),
+    ).rejects.toThrow("database down");
   });
 
   it("takes an advisory lock on the file hash before checking", async () => {

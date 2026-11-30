@@ -4,7 +4,14 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { buildZip, putArchive } from "@/lib/errorArchive";
 import type { FileErrorGroup, FileReport } from "@/lib/uploadReport";
-import { writeImports, fileHash, type ImportRecord } from "@/services/importService";
+import {
+  buildSiteCode,
+  fileHash,
+  parseDate,
+  writeImports,
+  type ImportRecord,
+} from "@/services/importService";
+import { validateImportFileName } from "@/lib/importFileName";
 import {
   buildSpeciesIndex,
   normalizeSpeciesName,
@@ -353,6 +360,16 @@ export type PitEntry = {
   rowsWithoutRecapture: number[];
 };
 
+/** One sampling (site + date) of a file, with its rows (#219). */
+export type SamplingRef = {
+  siteCode: string;
+  river: string;
+  site: string;
+  /** Catch date as `YYYY-MM-DD`. */
+  day: string;
+  rows: number;
+};
+
 export type ValidatedFile = {
   fileName: string;
   buffer: Buffer;
@@ -366,6 +383,10 @@ export type ValidatedFile = {
   structuralError?: { error: string; details: string };
   /** File-level problem found after parsing, e.g. a duplicate import (#202). */
   fileError?: string;
+  /** The file collides with an existing import (bytes or sampling) → 409 (#219). */
+  conflict?: boolean;
+  /** Samplings of the file, keyed `siteCode|YYYY-MM-DD` (#219). */
+  samplings: Map<string, SamplingRef>;
   /** PIT DEC → species, used for the cross-file duplicate check. */
   pitDec: Map<string, PitEntry>;
 };
@@ -378,7 +399,14 @@ export type BulkUploadOutcome =
       samplings: number;
       catches: number;
     }
-  | { success: false; report: FileReport[]; zipToken: string };
+  | {
+      success: false;
+      /** 409 when a file collides with an import, 400 otherwise (#219). */
+      status: 400 | 409;
+      report: FileReport[];
+      /** Annotated files; absent when the upload was refused before parsing. */
+      zipToken?: string;
+    };
 
 const withValue = (message: string, value: string): string =>
   value ? `${message} (value: "${value}")` : message;
@@ -410,6 +438,7 @@ export function validateWorkbook(
     dataRowCount: 0,
     errors: [],
     pitDec: new Map(),
+    samplings: new Map(),
   };
 
   let workbook: XLSX.WorkBook;
@@ -495,6 +524,7 @@ export function validateWorkbook(
   // reappear on a later date (recapture). Twice on the same date is a copy
   // error (#80, #184).
   const pitDec = new Map<string, PitEntry>();
+  const samplings = new Map<string, SamplingRef>();
   const pitByDate = new Map<string, { speciesName: string; rowNum: number }>();
   // A PIT can appear three times; the earlier row must not collect one error
   // per later occurrence.
@@ -522,6 +552,26 @@ export function validateWorkbook(
 
   dataObjects.forEach((obj, index) => {
     const rowNum = index + 2;
+
+    // Same site code and date the import uses to create the sampling (#219).
+    const catchDate = parseDate(obj["date"]);
+    if (catchDate && !Number.isNaN(catchDate.getTime())) {
+      const siteCode = buildSiteCode(obj);
+      const day = catchDate.toISOString().slice(0, 10);
+      const key = `${siteCode}|${day}`;
+      const ref = samplings.get(key);
+      if (ref) {
+        ref.rows += 1;
+      } else {
+        samplings.set(key, {
+          siteCode,
+          river: String(obj["river_name"] ?? "").trim(),
+          site: String(obj["site_name"] ?? "").trim(),
+          day,
+          rows: 1,
+        });
+      }
+    }
 
     const result = rowSchema.safeParse(obj);
 
@@ -595,6 +645,7 @@ export function validateWorkbook(
     dataRowCount: Math.max(end - 1, 0),
     errors,
     pitDec,
+    samplings,
   };
 }
 
@@ -910,6 +961,7 @@ async function applyDuplicateHashChecks(
       return;
     }
     validated[index].fileError = `Identical file to "${validated[first].fileName}" in this upload.`;
+    validated[index].conflict = true;
   });
 
   let stored: { id: string; fileName: string; fileHash: string; createdAt: Date }[];
@@ -937,7 +989,160 @@ async function applyDuplicateHashChecks(
     validated[index].fileError =
       `This file was already imported on ${existing.createdAt.toISOString().slice(0, 10)} ` +
       `(import ${existing.id}, file "${existing.fileName}"). Delete that import first if you want to import it again.`;
+    validated[index].conflict = true;
   });
+}
+
+/** Site codes and site ids per lookup. */
+const SAMPLING_LOOKUP_BATCH = 500;
+/** Samplings named in one conflict message; the rest are counted. */
+const MAX_LISTED_SAMPLINGS = 10;
+
+/**
+ * One sampling (site + date) comes from exactly one file (#219). A file is
+ * rejected when any of its samplings is already imported or appears in an
+ * earlier file of the same upload. Identical rows inside one file are fine.
+ * The unique index on (siteId, catchDate) covers the race with a parallel
+ * upload; this check names the colliding import before anything is written.
+ */
+async function applySamplingConflictChecks(
+  validated: ValidatedFile[],
+): Promise<void> {
+  const files = validated.filter((file) => !file.structuralError);
+  const siteCodes = [
+    ...new Set(
+      files.flatMap((file) => [...file.samplings.values()].map((s) => s.siteCode)),
+    ),
+  ];
+
+  // Existing samplings by `siteCode|YYYY-MM-DD`.
+  const stored = new Map<string, { id: string; fileName: string; createdAt: Date }>();
+  for (let i = 0; i < siteCodes.length; i += SAMPLING_LOOKUP_BATCH) {
+    const sites = await prisma.riverSite.findMany({
+      where: { siteCode: { in: siteCodes.slice(i, i + SAMPLING_LOOKUP_BATCH) } },
+      select: { id: true, siteCode: true },
+    });
+    const codeById = new Map(sites.map((site) => [site.id, site.siteCode]));
+    const ids = [...codeById.keys()];
+
+    for (let j = 0; j < ids.length; j += SAMPLING_LOOKUP_BATCH) {
+      const rows = await prisma.sampling.findMany({
+        where: { siteId: { in: ids.slice(j, j + SAMPLING_LOOKUP_BATCH) } },
+        select: {
+          siteId: true,
+          catchDate: true,
+          import: { select: { id: true, fileName: true, createdAt: true } },
+        },
+      });
+      for (const row of rows) {
+        if (!row.catchDate) continue;
+        const key = `${codeById.get(row.siteId)}|${row.catchDate.toISOString().slice(0, 10)}`;
+        stored.set(key, row.import);
+      }
+    }
+  }
+
+  const earlierInUpload = new Map<string, string>(); // key -> file name
+  for (const file of files) {
+    const hits: string[] = [];
+
+    for (const [key, ref] of file.samplings) {
+      const label = `${ref.river} / ${ref.site} / ${ref.day} (${ref.rows} row${ref.rows === 1 ? "" : "s"})`;
+      const existing = stored.get(key);
+      const earlier = earlierInUpload.get(key);
+      if (existing) {
+        hits.push(
+          `${label} — import "${existing.fileName}" (${existing.id}, ${existing.createdAt.toISOString().slice(0, 10)})`,
+        );
+      } else if (earlier) {
+        hits.push(`${label} — file "${earlier}" in this upload`);
+      }
+    }
+
+    for (const key of file.samplings.keys()) {
+      if (!earlierInUpload.has(key)) earlierInUpload.set(key, file.fileName);
+    }
+
+    if (hits.length === 0) continue;
+
+    const listed = hits.slice(0, MAX_LISTED_SAMPLINGS).join("; ");
+    const more =
+      hits.length > MAX_LISTED_SAMPLINGS
+        ? ` … and ${hits.length - MAX_LISTED_SAMPLINGS} more`
+        : "";
+    const message =
+      `${hits.length} sampling${hits.length === 1 ? " of this file already exists" : "s of this file already exist"}` +
+      ` — a sampling (site + date) comes from exactly one file. Delete the earlier import first to replace it: ${listed}${more}`;
+
+    file.fileError = file.fileError ? `${file.fileError} ${message}` : message;
+    file.conflict = true;
+  }
+}
+
+/** Report entry for a file of an upload that was refused by its file names. */
+function nameReport(fileName: string, message: string): FileReport {
+  return {
+    fileName,
+    status: "failed",
+    totalRows: 0,
+    passedRows: 0,
+    failedRows: 0,
+    errors: [{ column: "-", value: "", message, rows: [] }],
+  };
+}
+
+/**
+ * Checks the file names before any file is read (#219): each name carries a
+ * delivery date, is unique within the upload and was not imported before.
+ * Returns `null` when all names are fine.
+ */
+async function checkImportFileNames(
+  files: BulkUploadFile[],
+): Promise<{ status: 400 | 409; report: FileReport[] } | null> {
+  const names = files.map((file) => sanitizeFileName(file.fileName));
+  const problems = new Map<number, string>();
+  let conflict = false;
+
+  names.forEach((name, index) => {
+    const invalid = validateImportFileName(name);
+    if (invalid) problems.set(index, invalid);
+  });
+
+  names.forEach((name, index) => {
+    if (problems.has(index)) return;
+    if (names.indexOf(name) !== index) {
+      problems.set(index, `File name "${name}" appears more than once in this upload.`);
+      conflict = true;
+    }
+  });
+
+  const stored = await prisma.imports.findMany({
+    where: { fileName: { in: [...new Set(names)] } },
+    select: { id: true, fileName: true, createdAt: true },
+  });
+  const byName = new Map(stored.map((row) => [row.fileName, row]));
+  names.forEach((name, index) => {
+    const existing = byName.get(name);
+    if (!existing || problems.has(index)) return;
+    problems.set(
+      index,
+      `File name "${name}" was already imported on ${existing.createdAt.toISOString().slice(0, 10)} (import ${existing.id}). Delete that import first if you want to import a corrected file.`,
+    );
+    conflict = true;
+  });
+
+  if (problems.size === 0) return null;
+
+  return {
+    status: conflict ? 409 : 400,
+    report: files.map((file, index) =>
+      nameReport(
+        file.fileName,
+        problems.get(index) ??
+          "Not checked: the upload was refused because of another file name.",
+      ),
+    ),
+  };
 }
 
 /**
@@ -952,6 +1157,13 @@ export async function processBulkUpload(
   files: BulkUploadFile[],
   userId: string,
 ): Promise<BulkUploadOutcome> {
+  // File names first: a bad or already imported name refuses the upload
+  // before any workbook is parsed (#219).
+  const nameProblem = await checkImportFileNames(files);
+  if (nameProblem) {
+    return { success: false, ...nameProblem };
+  }
+
   // The species master is the authority for the `species` column (#80); it is
   // loaded once for the whole bulk and passed to every file's validation.
   const speciesRows = await prisma.fishSpecies.findMany({
@@ -972,6 +1184,7 @@ export async function processBulkUpload(
   // Runs regardless of other errors so PIT conflicts are reported in the same round (#102).
   await applyDbPitChecks(validated);
   await applyDuplicateHashChecks(files, validated);
+  await applySamplingConflictChecks(validated);
 
   const report = validated.map(buildFileReport);
 
@@ -987,12 +1200,18 @@ export async function processBulkUpload(
         data: await buildAnnotatedWorkbook(withRowsForAnnotation(file)),
       })),
     );
-    return { success: false, report, zipToken: putArchive(await buildZip(entries)) };
+    return {
+      success: false,
+      status: failed.some((file) => file.conflict) ? 409 : 400,
+      report,
+      zipToken: putArchive(await buildZip(entries)),
+    };
   }
 
   // One transaction for the whole bulk: imports, blobs, sites, samplings and
   // catches, or nothing at all (#202). Throws DuplicateImportError when a
-  // concurrent upload won the race for the same bytes.
+  // concurrent upload won the race for the same bytes, ImportConflictError
+  // when it won it for a file name or a sampling (#219).
   const outcome = await writeImports(
     files.map((file) => ({
       fileName: sanitizeFileName(file.fileName),

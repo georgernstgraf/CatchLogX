@@ -19,6 +19,9 @@
 # differs from the table below aborts with exit 1. With `--probe` the opposite
 # is asserted: the file must be rejected (400) and must not write anything.
 #
+# Since #219 an upload's file name must contain the delivery date
+# (YYYY-MM-DD); the delivery names below predate that rule and would be refused.
+#
 # Credentials: the import needs an ADMIN session. The cutover creates a
 # temporary account for it and deletes it again afterwards (README, Phase 2).
 set -u

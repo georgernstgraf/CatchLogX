@@ -12,6 +12,13 @@ status: stable
 Architectural and technical decisions made in this project.
 Each entry documents WHAT was decided and WHY.
 
+## 2026-11-30: Keine Dubletten — eine Befischung kommt aus genau einer Datei (#219)
+
+- **Choice**: Die Identität eines Imports ist die **Befischung** (Standort + Datum), nicht die Zeile. Eine Datei wird mit 409 abgelehnt, wenn auch nur eine ihrer Befischungen schon importiert ist oder in einer früheren Datei desselben Uploads steht; die Meldung nennt den Import und die Befischungen samt Zeilenzahl. Identische Zeilen innerhalb einer Datei bleiben erlaubt. Der Dateiname muss das Lieferdatum als `YYYY-MM-DD` enthalten und ist global eindeutig (geprüft vor dem Parsen, Client und Service mit demselben `validateImportFileName`). Die Datenbank erzwingt beides per Unique-Index (`Imports.fileName`, `samplings(siteId, catchDate)`). Korrektur = alten Import löschen, neu hochladen.
+- **Reason**: `writeImports` legt pro Standort und Datum eine neue Befischung an; eine zweite Datei mit derselben Befischung verdoppelt die Fänge und ist nur von Hand zu reparieren (Entscheidung Georg in #219, 2026-11-30). Gemessen an `CatchLogX-Data`: die 13 Lieferungen teilen keine einzige Befischung; alle Mehrfach-Befischungen der Alt-Uploads stammen aus den bekannten Dubletten (E_F-Paar, 06-23-Tripel).
+- **Considered**: (a) Überschneidungsgrad mit Warnung und Bestätigung (Konzept in #219) — verworfen, ein bestätigtes Duplikat verdoppelt Fänge; (b) Inhalts-Hash allein — zu eng, eine geänderte Zelle rutscht durch; (c) eindeutiger Zeilenschlüssel — verworfen, gleiche Fische in einer Befischung sind normal.
+- **Tradeoff**: Eine auf zwei Dateien aufgeteilte Befischung ist nicht importierbar (offene Frage an Lena). Eine korrigierte Lieferung mit anderem Standort-Code oder Datum fällt nicht auf. Die 9 bestehenden Importe ohne Datum im Namen bleiben unangetastet; neue Lieferungen werden umbenannt.
+
 ## 2026-11-30: Zwei Rollen, mindestens N aktive Admins (#227)
 
 - **Choice**: `UserRoles` hat nur noch `ADMIN` und `VIEWER`; die Migration `20261124200000_remove_super_admin` macht bestehende `SUPER_ADMIN`-Konten zu `ADMIN`. Jeder aktive Admin verwaltet alle Konten, auch andere Admins. Invariante: **mindestens `MIN_ACTIVE_ADMINS` aktive Admins** (Default 2). Jede Herabstufung, Deaktivierung oder Löschung eines aktiven Admins, die darunter führen würde, wird abgelehnt, egal ob das eigene oder ein fremdes Konto betroffen ist. Beförderungen bleiben immer erlaubt; inaktive Konten dürfen gelöscht werden. Die Prüfung läuft in einer Transaktion unter `pg_advisory_xact_lock(hashtext('catchlogx:active-admins'))`, mit erneutem Lesen des Kontos.

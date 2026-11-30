@@ -109,7 +109,7 @@ model Imports {
   id              String    @id @default(cuid())
   batchId         String
   userId          String
-  fileName        String
+  fileName        String    @unique // carries the delivery date, imported once (#219)
   fileHash        String // sha256 of the received bytes, duplicate guard
   rowCount        Int
   blobId          String? // the original file
@@ -202,6 +202,8 @@ model Sampling {
 
   // `deleteImport` and the import list filter by importId (#202).
   @@index([importId])
+  // One sampling (site + date) comes from exactly one import (#219).
+  @@unique([siteId, catchDate])
   @@map("samplings")
 }
 

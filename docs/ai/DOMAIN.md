@@ -30,7 +30,8 @@ Business rules and domain relationships not obvious from code.
 
 ## Rules
 - A RiverSite must have a unique siteCode
-- A Sampling belongs to exactly one RiverSite and exactly one Import
+- A Sampling belongs to exactly one RiverSite and exactly one Import; a sampling (site + date) comes from exactly one import — a second file with the same sampling is refused (409), never merged (#219)
+- An import's file name carries the delivery date as `YYYY-MM-DD` and is unique; deleting the import frees the name and its samplings for a corrected file (#219)
 - A FishCatch belongs to exactly one Sampling and one FishSpecies
 - FishSpecies names are unique; a species cannot be deleted while catches reference it (`onDelete: Restrict`)
 - User sessions expire after 30 days

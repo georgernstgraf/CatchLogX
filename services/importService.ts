@@ -63,6 +63,27 @@ export class DuplicateImportError extends Error {
   }
 }
 
+/**
+ * Thrown when a unique index refuses the write (#219): a parallel upload
+ * imported the same file name or one of the same samplings first.
+ */
+export class ImportConflictError extends Error {
+  constructor() {
+    super(
+      "Another import with the same file name or the same sampling (site + date) finished first. Nothing was imported — check the import list before trying again.",
+    );
+    this.name = "ImportConflictError";
+  }
+}
+
+function isUniqueViolation(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    (error as { code?: unknown }).code === "P2002"
+  );
+}
+
 /** sha256 of the received bytes — the duplicate guard (#184). */
 export function fileHash(buffer: Buffer): string {
   return createHash("sha256").update(buffer).digest("hex");
@@ -271,6 +292,20 @@ export async function writeImports(
       }),
     );
 
+  try {
+    return await writeImportsInTransaction(files, userId, batchId, species);
+  } catch (error) {
+    if (isUniqueViolation(error)) throw new ImportConflictError();
+    throw error;
+  }
+}
+
+function writeImportsInTransaction(
+  files: ImportFile[],
+  userId: string,
+  batchId: string,
+  species: Map<string, SpeciesMasterEntry>,
+): Promise<ImportOutcome> {
   return prisma.$transaction(async (tx) => {
     const imports: ImportRecord[] = [];
     let samplings = 0;

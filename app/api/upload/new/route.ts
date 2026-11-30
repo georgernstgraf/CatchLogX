@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { withAuth } from "@/lib/auth-middleware";
 import type { SessionData } from "@/lib/session";
 import { processBulkUpload, type BulkUploadFile } from "@/services/uploadService";
-import { DuplicateImportError } from "@/services/importService";
+import { DuplicateImportError, ImportConflictError } from "@/services/importService";
 import { MAX_UPLOAD_FILES, MAX_UPLOAD_TOTAL_BYTES, MAX_UPLOAD_FILE_BYTES } from "@/lib/uploadReport";
 
 const MAX_TOTAL_MB = Math.round(MAX_UPLOAD_TOTAL_BYTES / (1024 * 1024));
@@ -83,11 +83,14 @@ export const POST = withAuth(async (
     if (!result.success) {
       return NextResponse.json(
         {
-          error: "Validation failed",
+          error:
+            result.status === 409
+              ? "Import refused: already imported"
+              : "Validation failed",
           report: result.report,
           zipToken: result.zipToken,
         },
-        { status: 400 },
+        { status: result.status },
       );
     }
 
@@ -101,7 +104,7 @@ export const POST = withAuth(async (
   } catch (err: any) {
     // A concurrent upload of the same bytes won the race inside the
     // transaction (#202) — the validation-phase check is read-only.
-    if (err instanceof DuplicateImportError) {
+    if (err instanceof DuplicateImportError || err instanceof ImportConflictError) {
       return NextResponse.json({ error: err.message }, { status: 409 });
     }
 

@@ -17,6 +17,7 @@ import {
   MAX_UPLOAD_FILE_BYTES,
   MAX_UPLOAD_TOTAL_BYTES,
 } from "@/lib/uploadReport";
+import { validateImportFileName } from "@/lib/importFileName";
 
 const MAX_UPLOAD_FILE_MB = Math.round(MAX_UPLOAD_FILE_BYTES / (1024 * 1024));
 
@@ -159,6 +160,21 @@ const UploadPageComponent = () => {
     }
     if (acceptedFiles.length === 0) return;
 
+    // Same rule as the server (#219): the name carries the delivery date.
+    const namedFiles = acceptedFiles.filter(
+      (file) => validateImportFileName(file.name) === null,
+    );
+    if (namedFiles.length !== acceptedFiles.length) {
+      alert(
+        "The file name must contain the delivery date as YYYY-MM-DD, e.g. 2026-11-30_Donau.xlsx. These files were not added:\n" +
+          acceptedFiles
+            .filter((file) => !namedFiles.includes(file))
+            .map((file) => file.name)
+            .join("\n"),
+      );
+    }
+    if (namedFiles.length === 0) return;
+
     setUploadStatus("idle");
     setReport([]);
     setImports([]);
@@ -170,7 +186,7 @@ const UploadPageComponent = () => {
     setSelectedFiles((current) => {
       const names = new Set(current.map((file) => file.name));
       const merged = [...current];
-      for (const file of acceptedFiles) {
+      for (const file of namedFiles) {
         if (!names.has(file.name)) {
           merged.push(file);
           names.add(file.name);
@@ -343,6 +359,14 @@ const UploadPageComponent = () => {
                     </li>
                     <li>Data formats are correct (date, numbers, text)</li>
                     <li>No additional or deleted columns</li>
+                    <li>
+                      The file name contains the delivery date as YYYY-MM-DD
+                      (e.g. 2026-11-30_Donau.xlsx) and was not imported before
+                    </li>
+                    <li>
+                      A sampling (site + date) comes from exactly one file —
+                      to correct one, delete its import first
+                    </li>
                     <li>
                       At most {MAX_UPLOAD_FILES} files,{" "}
                       {MAX_UPLOAD_FILE_MB} MiB per file and{" "}

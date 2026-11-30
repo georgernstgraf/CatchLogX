@@ -9,6 +9,8 @@ vi.mock("@/lib/prisma", () => ({
     fishCatch: { findFirst: vi.fn(), findMany: vi.fn() },
     fishSpecies: { findMany: vi.fn() },
     imports: { findMany: vi.fn() },
+    riverSite: { findMany: vi.fn() },
+    sampling: { findMany: vi.fn() },
     $transaction: vi.fn(),
   },
 }));
@@ -113,6 +115,8 @@ beforeEach(() => {
   vi.mocked(prisma.fishCatch.findMany).mockResolvedValue([]);
   vi.mocked(prisma.fishSpecies.findMany).mockResolvedValue(masterSpecies as any);
   vi.mocked(prisma.imports.findMany).mockResolvedValue([]);
+  vi.mocked(prisma.riverSite.findMany).mockResolvedValue([]);
+  vi.mocked(prisma.sampling.findMany).mockResolvedValue([]);
   vi.mocked(writeImports).mockImplementation((async (files: any[]) => ({
     imports: files.map((file) => ({
       id: `imp-${file.fileName}`,
@@ -458,8 +462,8 @@ describe("buildAnnotatedWorkbook", () => {
 describe("processBulkUpload", () => {
   it("validates every file and hands the clean bulk to the import", async () => {
     const files = [
-      { fileName: "a.xlsx", buffer: dataFile([validRow]) },
-      { fileName: "b.xlsx", buffer: dataFile([{ ...validRow, site_name: "B" }]) },
+      { fileName: "2026-11-30_A.xlsx", buffer: dataFile([validRow]) },
+      { fileName: "2026-11-30_B.xlsx", buffer: dataFile([{ ...validRow, site_name: "B" }]) },
     ];
 
     const result = await processBulkUpload(files, "u1");
@@ -467,15 +471,15 @@ describe("processBulkUpload", () => {
     expect(result.success).toBe(true);
     if (!result.success) return;
     expect(result.report.map((r) => r.status)).toEqual(["passed", "passed"]);
-    expect(result.imports.map((i) => i.fileName)).toEqual(["a.xlsx", "b.xlsx"]);
+    expect(result.imports.map((i) => i.fileName)).toEqual(["2026-11-30_A.xlsx", "2026-11-30_B.xlsx"]);
     expect(result.samplings).toBe(2);
     expect(result.catches).toBe(2);
     // One transaction for the whole bulk is the import service's job (#202).
     expect(writeImports).toHaveBeenCalledOnce();
     expect(writeImports).toHaveBeenCalledWith(
       [
-        { fileName: "a.xlsx", buffer: files[0].buffer },
-        { fileName: "b.xlsx", buffer: files[1].buffer },
+        { fileName: "2026-11-30_A.xlsx", buffer: files[0].buffer },
+        { fileName: "2026-11-30_B.xlsx", buffer: files[1].buffer },
       ],
       "u1",
       undefined,
@@ -485,8 +489,8 @@ describe("processBulkUpload", () => {
 
   it("persists nothing when one file is invalid", async () => {
     const files = [
-      { fileName: "good.xlsx", buffer: dataFile([validRow]) },
-      { fileName: "bad.xlsx", buffer: dataFile([{ ...validRow, year: 1800 }]) },
+      { fileName: "2026-11-30_good.xlsx", buffer: dataFile([validRow]) },
+      { fileName: "2026-11-30_bad.xlsx", buffer: dataFile([{ ...validRow, year: 1800 }]) },
     ];
 
     const result = await processBulkUpload(files, "u1");
@@ -504,13 +508,13 @@ describe("processBulkUpload", () => {
     vi.mocked(prisma.imports.findMany).mockResolvedValue([
       {
         id: "imp-old",
-        fileName: "a.xlsx",
+        fileName: "2026-11-01_A.xlsx",
         fileHash: fileHash(buffer),
         createdAt: new Date("2026-11-01T00:00:00Z"),
       },
     ] as any);
 
-    const result = await processBulkUpload([{ fileName: "a.xlsx", buffer }], "u1");
+    const result = await processBulkUpload([{ fileName: "2026-11-30_A.xlsx", buffer }], "u1");
 
     expect(result.success).toBe(false);
     if (result.success) return;
@@ -524,9 +528,13 @@ describe("processBulkUpload", () => {
   it("checks the file hash against every import, without a deletion filter", async () => {
     const buffer = dataFile([validRow]);
 
-    await processBulkUpload([{ fileName: "a.xlsx", buffer }], "u1");
+    await processBulkUpload([{ fileName: "2026-11-30_A.xlsx", buffer }], "u1");
 
-    const call = vi.mocked(prisma.imports.findMany).mock.calls[0][0]!;
+    // The file-name check (#219) queries imports too; pick the hash lookup.
+    const call = vi
+      .mocked(prisma.imports.findMany)
+      .mock.calls.map(([args]) => args!)
+      .find((args) => "fileHash" in (args.where ?? {}))!;
     expect(call.where).toEqual({ fileHash: { in: [fileHash(buffer)] } });
   });
 
@@ -535,15 +543,15 @@ describe("processBulkUpload", () => {
 
     const result = await processBulkUpload(
       [
-        { fileName: "a.xlsx", buffer },
-        { fileName: "a-copy.xlsx", buffer },
+        { fileName: "2026-11-30_A.xlsx", buffer },
+        { fileName: "2026-11-30_A-copy.xlsx", buffer },
       ],
       "u1",
     );
 
     expect(result.success).toBe(false);
     if (result.success) return;
-    expect(result.report[1].errors[0].message).toMatch(/Identical file to "a.xlsx"/);
+    expect(result.report[1].errors[0].message).toMatch(/Identical file to "2026-11-30_A.xlsx"/);
     expect(writeImports).not.toHaveBeenCalled();
   });
 
@@ -552,7 +560,7 @@ describe("processBulkUpload", () => {
 
     await expect(
       processBulkUpload(
-        [{ fileName: "a.xlsx", buffer: dataFile([validRow]) }],
+        [{ fileName: "2026-11-30_A.xlsx", buffer: dataFile([validRow]) }],
         "u1",
       ),
     ).rejects.toThrow("database down");
@@ -561,8 +569,12 @@ describe("processBulkUpload", () => {
   it("loads the species master once and rejects a file with an unknown species", async () => {
     const result = await processBulkUpload(
       [
-        { fileName: "a.xlsx", buffer: dataFile([validRow]) },
-        { fileName: "b.xlsx", buffer: dataFile([{ ...validRow, species: "Ballerus sp." }]) },
+        { fileName: "2026-11-30_A.xlsx", buffer: dataFile([validRow]) },
+        // Another site: the same sampling in two files is its own error (#219).
+        {
+          fileName: "2026-11-30_B.xlsx",
+          buffer: dataFile([{ ...validRow, site_name: "B", species: "Ballerus sp." }]),
+        },
       ],
       "u1",
     );
@@ -578,19 +590,19 @@ describe("processBulkUpload", () => {
 
   it("puts only the failed files in the error archive", async () => {
     const files = [
-      { fileName: "good.xlsx", buffer: dataFile([validRow]) },
-      { fileName: "bad.xlsx", buffer: dataFile([{ ...validRow, year: 1800 }]) },
+      { fileName: "2026-11-30_good.xlsx", buffer: dataFile([validRow]) },
+      { fileName: "2026-11-30_bad.xlsx", buffer: dataFile([{ ...validRow, year: 1800 }]) },
     ];
 
     const result = await processBulkUpload(files, "u1");
     if (result.success) throw new Error("expected failure");
 
-    const archive = getArchive(result.zipToken);
+    const archive = getArchive(result.zipToken!);
     expect(archive).not.toBeNull();
 
     const JSZip = (await import("jszip")).default;
     const zip = await JSZip.loadAsync(archive!);
-    expect(Object.keys(zip.files)).toEqual(["bad.xlsx"]);
+    expect(Object.keys(zip.files)).toEqual(["2026-11-30_bad.xlsx"]);
   });
 
     it("runs the database PIT check even when the bulk has other errors (#102)", async () => {
@@ -599,7 +611,7 @@ describe("processBulkUpload", () => {
     ] as any);
 
     const files = [
-      { fileName: "bad.xlsx", buffer: dataFile([{ ...validRow, year: 1800, pit_dec: "123" }]) },
+      { fileName: "2026-11-30_bad.xlsx", buffer: dataFile([{ ...validRow, year: 1800, pit_dec: "123" }]) },
     ];
 
     const result = await processBulkUpload(files, "u1");
@@ -618,9 +630,9 @@ describe("processBulkUpload", () => {
 
   it("flags a PIT DEC shared across two files with different species", async () => {
     const files = [
-      { fileName: "a.xlsx", buffer: dataFile([{ ...validRow, pit_dec: "123" }]) },
+      { fileName: "2026-11-30_A.xlsx", buffer: dataFile([{ ...validRow, pit_dec: "123" }]) },
       {
-        fileName: "b.xlsx",
+        fileName: "2026-11-30_B.xlsx",
         buffer: dataFile([{ ...validRow, pit_dec: "123", species: "Pike" }]),
       },
     ];
@@ -631,7 +643,7 @@ describe("processBulkUpload", () => {
     if (result.success) return;
     expect(result.report[0].status).toBe("failed");
     expect(result.report[1].status).toBe("failed");
-    expect(result.report[0].errors[0].message).toMatch(/different species in file "b.xlsx"/);
+    expect(result.report[0].errors[0].message).toMatch(/different species in file "2026-11-30_B.xlsx"/);
     expect(writeImports).not.toHaveBeenCalled();
   });
 
@@ -641,7 +653,7 @@ describe("processBulkUpload", () => {
     ] as any);
 
     const result = await processBulkUpload(
-      [{ fileName: "a.xlsx", buffer: dataFile([{ ...validRow, pit_dec: "123" }]) }],
+      [{ fileName: "2026-11-30_A.xlsx", buffer: dataFile([{ ...validRow, pit_dec: "123" }]) }],
       "u1",
     );
 
@@ -659,7 +671,7 @@ describe("processBulkUpload", () => {
     const result = await processBulkUpload(
       [
         {
-          fileName: "a.xlsx",
+          fileName: "2026-11-30_A.xlsx",
           buffer: dataFile([{ ...validRow, pit_dec: "123", recapture: 1 }]),
         },
       ],
@@ -676,7 +688,7 @@ describe("processBulkUpload", () => {
     const result = await processBulkUpload(
       [
         {
-          fileName: "a.xlsx",
+          fileName: "2026-11-30_A.xlsx",
           buffer: dataFile([
             { ...validRow, pit_dec: "123", date: new Date("2024-05-01") },
             { ...validRow, pit_dec: "123", date: new Date("2024-06-01"), recapture: 0 },
@@ -695,3 +707,129 @@ describe("processBulkUpload", () => {
   });
 
 });
+
+// --- import identity: file name and sampling (#219) -------------------------
+
+describe("processBulkUpload: one sampling, one file (#219)", () => {
+  const siteCode = "Danube__Site A__48.2__16.3";
+  const earlierImport = {
+    id: "imp-old",
+    fileName: "2026-11-01_old.xlsx",
+    createdAt: new Date("2026-11-01T00:00:00Z"),
+  };
+
+  it("rejects a file name without a delivery date before reading any file", async () => {
+    const result = await processBulkUpload(
+      [{ fileName: "2026_A_valid_final.xlsx", buffer: dataFile([validRow]) }],
+      "u1",
+    );
+
+    expect(result).toMatchObject({ success: false, status: 400 });
+    if (result.success) return;
+    expect(result.report[0].errors[0].message).toMatch(/must contain the delivery date as YYYY-MM-DD/);
+    expect(result.zipToken).toBeUndefined();
+    expect(prisma.fishSpecies.findMany).not.toHaveBeenCalled();
+    expect(writeImports).not.toHaveBeenCalled();
+  });
+
+  it("rejects a file name that an earlier import already carries (409)", async () => {
+    vi.mocked(prisma.imports.findMany).mockResolvedValue([
+      { ...earlierImport, fileName: "2026-11-30_A.xlsx" },
+    ] as any);
+
+    const result = await processBulkUpload(
+      [{ fileName: "2026-11-30_A.xlsx", buffer: dataFile([validRow]) }],
+      "u1",
+    );
+
+    expect(result).toMatchObject({ success: false, status: 409 });
+    if (result.success) return;
+    expect(result.report[0].errors[0].message).toMatch(
+      /already imported on 2026-11-01 \(import imp-old\)/,
+    );
+    expect(prisma.fishSpecies.findMany).not.toHaveBeenCalled();
+    expect(writeImports).not.toHaveBeenCalled();
+  });
+
+  it("rejects the same file name twice in one upload (409)", async () => {
+    const result = await processBulkUpload(
+      [
+        { fileName: "2026-11-30_A.xlsx", buffer: dataFile([validRow]) },
+        { fileName: "2026-11-30_A.xlsx", buffer: dataFile([{ ...validRow, site_name: "B" }]) },
+      ],
+      "u1",
+    );
+
+    expect(result).toMatchObject({ success: false, status: 409 });
+    if (result.success) return;
+    expect(result.report[1].errors[0].message).toMatch(/appears more than once in this upload/);
+    expect(writeImports).not.toHaveBeenCalled();
+  });
+
+  it("rejects a file whose sampling an earlier import holds, naming it (409)", async () => {
+    vi.mocked(prisma.riverSite.findMany).mockResolvedValue([{ id: 7, siteCode }] as any);
+    vi.mocked(prisma.sampling.findMany).mockResolvedValue([
+      { siteId: 7, catchDate: new Date("2024-05-01"), import: earlierImport },
+    ] as any);
+
+    const result = await processBulkUpload(
+      [
+        {
+          fileName: "2026-11-30_A.xlsx",
+          buffer: dataFile([validRow, validRow, { ...validRow, date: new Date("2024-06-01") }]),
+        },
+      ],
+      "u1",
+    );
+
+    expect(result).toMatchObject({ success: false, status: 409 });
+    if (result.success) return;
+    const message = result.report[0].errors[0].message;
+    expect(message).toMatch(/^1 sampling of this file already exists/);
+    expect(message).toContain("Danube / Site A / 2024-05-01 (2 rows)");
+    expect(message).toContain('import "2026-11-01_old.xlsx" (imp-old, 2026-11-01)');
+    expect(message).not.toContain("2024-06-01");
+    expect(prisma.riverSite.findMany).toHaveBeenCalledWith({
+      where: { siteCode: { in: [siteCode] } },
+      select: { id: true, siteCode: true },
+    });
+    expect(writeImports).not.toHaveBeenCalled();
+  });
+
+  it("rejects the second file of an upload that repeats a sampling (409)", async () => {
+    const result = await processBulkUpload(
+      [
+        { fileName: "2026-11-30_A.xlsx", buffer: dataFile([validRow]) },
+        { fileName: "2026-11-30_B.xlsx", buffer: dataFile([{ ...validRow, species: "Pike" }]) },
+      ],
+      "u1",
+    );
+
+    expect(result).toMatchObject({ success: false, status: 409 });
+    if (result.success) return;
+    expect(result.report[0].status).toBe("passed");
+    expect(result.report[1].errors[0].message).toContain(
+      'Danube / Site A / 2024-05-01 (1 row) — file "2026-11-30_A.xlsx" in this upload',
+    );
+    expect(writeImports).not.toHaveBeenCalled();
+  });
+
+  it("accepts identical rows within one file", async () => {
+    const result = await processBulkUpload(
+      [{ fileName: "2026-11-30_A.xlsx", buffer: dataFile([validRow, validRow, validRow]) }],
+      "u1",
+    );
+
+    expect(result.success).toBe(true);
+  });
+
+  it("answers 400, not 409, when the only problems are validation errors", async () => {
+    const result = await processBulkUpload(
+      [{ fileName: "2026-11-30_A.xlsx", buffer: dataFile([{ ...validRow, year: 1800 }]) }],
+      "u1",
+    );
+
+    expect(result).toMatchObject({ success: false, status: 400 });
+  });
+});
+
