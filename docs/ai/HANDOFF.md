@@ -577,9 +577,10 @@ Superuser-Slots.
       `dev` → `master`, `cdn.sheetjs.com` muss vom `boku`-Runner erreichbar bleiben.
     - **Reset-Mail auf Dev belegen** (nach dem Deploy): temporärer Nutzer mit eigener
       Adresse, danach löschen — Dev trägt Prod-Daten mit echten Nutzer-Mails.
-    - **`deploy-dev.yml` steht noch auf Node 20**: erst umstellen, wenn
-      `node --version` auf `claw` (Laufzeit von `catchlogx.service`) 24 ist.
-      `production-deploy.yml` bleibt bei 22 (Prod-Laufzeit `node-v22.23.3`).
+    - Erledigt: **`deploy-dev.yml` baut auf Node 22**, wie die Laufzeit auf `claw`
+      (`catchlogx.service` startet `/usr/bin/node` v22.23.3, geprüft 2026-11-30).
+      Vorher lief der Build auf dem EOL-Node 20, die Laufzeit auf 22. Auf 24 erst,
+      wenn `claw` und die Prod-Laufzeit (`node-v22.23.3`) mitziehen.
     - **#218 schließen**, falls Dependabot ihn nach dem Push nicht selbst schließt.
     - **#174 Rest**: eslint 10, typescript 7, lucide-react 1.x als eigene Commits.
 
