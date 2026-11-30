@@ -3,7 +3,7 @@ type: Handoff
 title: Handoff
 description: Offene Aufgaben fuer die naechste Session.
 tags: [catchlogx, handoff]
-generated: { by: opencode/knowledge-persistence, at: 2026-11-19T04:10:36Z }
+generated: { by: opencode/knowledge-persistence, at: 2026-11-30T09:45:35Z }
 status: stable
 ---
 
@@ -567,14 +567,21 @@ Superuser-Slots.
     Fehlermeldung an der Oberfläche prüfen, bevor #121/#153 als erledigt gelten.
 
 
-21. [ ] **#174 Stufe 3 — Entscheidungen stehen, Umsetzung offen** (reisefertig,
-    2026-11-15): **xlsx → CDN-Pin** `https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz`
-    (Variante A; Rückfall A′ = Tarball unter `vendor/` + `file:`-Referenz). Danach ist
-    xlsx für Dependabot/Audit unsichtbar → Version manuell prüfen. **nodemailer
-    7.0.13 → 10.5.0** (räumt 3 der 4 high), Verifikation per echtem Reset-Mailversuch
-    auf Dev. **exceljs** bleibt gepinnt (Downgrade-Vorschlag 3.4.0 abgelehnt), optional
-    `overrides` auf `uuid ^11.1.1`. Ablauf, Gates und Begründung im Kommentar von #174;
-    danach erwartet `npm audit` 0 critical / 0 high. Prod-Deploy nötig (Runtime-Dep).
+21. [ ] **#174/#175 — auf `dev` umgesetzt (2026-11-30), Rest offen**: xlsx per CDN
+    auf 0.20.3 (`faf06e4`, `.npmrc` `allow-remote=root`), nodemailer 10 (`2f7430e`),
+    uuid-Override für exceljs (`4a97037`), der Stand aus Dependabot-PR #218 plus
+    FileBlob-Typfix (`c7986d2`), CI auf Node 24 (`1a6c6ab`). `npm audit` steht bei
+    0 high / 7 moderate (nur `@typescript-eslint`/`minimatch`, upstream blockiert).
+    Offen:
+    - **Prod-Deploy** (Runtime-Deps xlsx, nodemailer, next, react, prisma): Release-PR
+      `dev` → `master`, `cdn.sheetjs.com` muss vom `boku`-Runner erreichbar bleiben.
+    - **Reset-Mail auf Dev belegen** (nach dem Deploy): temporärer Nutzer mit eigener
+      Adresse, danach löschen — Dev trägt Prod-Daten mit echten Nutzer-Mails.
+    - **`deploy-dev.yml` steht noch auf Node 20**: erst umstellen, wenn
+      `node --version` auf `claw` (Laufzeit von `catchlogx.service`) 24 ist.
+      `production-deploy.yml` bleibt bei 22 (Prod-Laufzeit `node-v22.23.3`).
+    - **#218 schließen**, falls Dependabot ihn nach dem Push nicht selbst schließt.
+    - **#174 Rest**: eslint 10, typescript 7, lucide-react 1.x als eigene Commits.
 
 22. [ ] **`systemd-networkd-wait-online` endet in `failed` (beobachtet 2026-11-15, #220-Reboot)**:
     der Boot ist mit 34,8 s (Userspace 19,1 s) in Ordnung, aber die Unit läuft nach dem

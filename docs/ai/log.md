@@ -1,5 +1,21 @@
 # Persistenz-Log
 
+## 2026-11-30 — Dependency-Upgrades #174 (Sicherheit) und #175 (Angleichung)
+
+* **Update**: `DECISIONS.md` (neu: xlsx kommt vom SheetJS-CDN), `PITFALLS.md`
+  (gezielte `overrides` für next-auth, exceljs und @prisma/config; npm 12 und
+  `allow-remote`), `HANDOFF.md` (Aufgabe 21 auf den Reststand), `STATE.md`
+  (Audit-Bilanz).
+* **Reason**: xlsx 0.18.5 (CVE-2023-30533 im Upload-Lesepfad) und nodemailer 7
+  waren high. Dependabot-PR #218 scheiterte am Prisma-6.19-Bytes-Typ, die CI lief
+  auf dem EOL-Node 20. Beim Umsetzen kamen drei Befunde dazu, die nicht in #174
+  standen: npm 12 verweigert URL-Abhängigkeiten, next-auth blockiert nodemailer 10
+  per Peer, und Prisma 6.19.3 bringt neue highs über `@prisma/config` mit.
+* **Verifikation**: 399 Tests, Typecheck, Lint (0 Fehler), `npm run build`,
+  `npm ci` unter npm 10 und 12, `npm audit` 0 high. Datei-Smoke über 14
+  Lieferungen vor/nach identisch, Reset-Mail über einen lokalen SMTP-Sink,
+  App-Smoke auf einer Wegwerf-DB (Upload, Download, Duplikat, Template).
+
 ## 2026-11-16 — #194 und #182 gepusht und geschlossen (#194)
 
 * **Update**: `HANDOFF.md` (#194-Absatz: Freigabe durch Georg am 2026-11-13,

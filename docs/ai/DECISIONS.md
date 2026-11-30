@@ -3,7 +3,7 @@ type: Decisions
 title: Decisions
 description: Architektur- und Technikentscheidungen mit Begruendung (WAS und WARUM).
 tags: [catchlogx, decisions]
-generated: { by: opencode/knowledge-persistence, at: 2026-11-15T18:01:00Z }
+generated: { by: opencode/knowledge-persistence, at: 2026-11-30T09:45:35Z }
 status: stable
 ---
 
