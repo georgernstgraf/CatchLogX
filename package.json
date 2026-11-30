@@ -58,6 +58,9 @@
     "@types/node": "$@types/node",
     "next-auth": {
       "nodemailer": "$nodemailer"
+    },
+    "exceljs": {
+      "uuid": "^11.1.1"
     }
   }
 }
