@@ -14,13 +14,27 @@ export type FileBlobInput = {
   data: Buffer;
 };
 
+/**
+ * Prisma (>= 6.19) types BYTEA as `Uint8Array<ArrayBuffer>`, a plain `Buffer`
+ * is `Buffer<ArrayBufferLike>` (#175). Node backs a Buffer with a
+ * `SharedArrayBuffer` only when one is passed in explicitly — uploads and
+ * templates never are — so the bytes go through as they are (no copy of a
+ * 500 MiB upload, #132). Only a shared backing store is copied.
+ */
+function toBytes(data: Buffer): Uint8Array<ArrayBuffer> {
+  if (data.buffer instanceof ArrayBuffer) {
+    return data as Uint8Array<ArrayBuffer>;
+  }
+  return new Uint8Array(data);
+}
+
 /** Shapes a file buffer into the fields of a `FileBlob` row. */
 export function buildFileBlobData({ fileName, mimeType, data }: FileBlobInput) {
   return {
     fileName,
     mimeType,
     sizeBytes: data.length,
-    data,
+    data: toBytes(data),
   };
 }
 
