@@ -567,22 +567,33 @@ Superuser-Slots.
     Fehlermeldung an der Oberfläche prüfen, bevor #121/#153 als erledigt gelten.
 
 
-21. [ ] **#174/#175 — auf `dev` umgesetzt (2026-11-30), Rest offen**: xlsx per CDN
-    auf 0.20.3 (`faf06e4`, `.npmrc` `allow-remote=root`), nodemailer 10 (`2f7430e`),
-    uuid-Override für exceljs (`4a97037`), der Stand aus Dependabot-PR #218 plus
-    FileBlob-Typfix (`c7986d2`), CI auf Node 24 (`1a6c6ab`). `npm audit` steht bei
-    0 high / 7 moderate (nur `@typescript-eslint`/`minimatch`, upstream blockiert).
+21. [ ] **#174 — Rest offen (#175 erledigt, 2026-11-30)**: auf `dev` gepusht und
+    deployt (Release `1341693`, CI-Run 46475818594 auf Node 24.22.3 grün,
+    Deploy-Run 46476075833 grün). Drin: xlsx per CDN auf 0.20.3 (`faf06e4`,
+    `.npmrc` `allow-remote=root`), nodemailer 10 (`2f7430e`), uuid-Override für
+    exceljs (`4a97037`), der Stand aus Dependabot-PR #218 plus FileBlob-Typfix
+    (`c7986d2`), CI auf Node 24 (`1a6c6ab`), `deploy-dev.yml` auf Node 22
+    (`1341693`). `npm audit` steht bei 0 high / 7 moderate (nur
+    `@typescript-eslint`/`minimatch`, upstream blockiert). #175 und #218 sind
+    geschlossen.
     Offen:
     - **Prod-Deploy** (Runtime-Deps xlsx, nodemailer, next, react, prisma): Release-PR
       `dev` → `master`, `cdn.sheetjs.com` muss vom `boku`-Runner erreichbar bleiben.
-    - **Reset-Mail auf Dev belegen** (nach dem Deploy): temporärer Nutzer mit eigener
-      Adresse, danach löschen — Dev trägt Prod-Daten mit echten Nutzer-Mails.
-    - Erledigt: **`deploy-dev.yml` baut auf Node 22**, wie die Laufzeit auf `claw`
-      (`catchlogx.service` startet `/usr/bin/node` v22.23.3, geprüft 2026-11-30).
-      Vorher lief der Build auf dem EOL-Node 20, die Laufzeit auf 22. Auf 24 erst,
-      wenn `claw` und die Prod-Laufzeit (`node-v22.23.3`) mitziehen.
-    - **#218 schließen**, falls Dependabot ihn nach dem Push nicht selbst schließt.
+      Der PR nimmt alles mit, was auf `dev` liegt (am 2026-11-30: 29 Commits, auch
+      #98, #157, #208, #228, #237, #238 und Georgs Backup-Arbeit #86) — mit Georg
+      abstimmen.
+    - **`deploy-dev.yml` wirkt erst nach dem Merge**: Auf `dev` baut er auf Node 22
+      wie die Laufzeit auf `claw` (`/usr/bin/node` v22.23.3). Ein `workflow_run`-
+      Workflow läuft aber in der Fassung des Default-Branches `master`, der
+      Deploy-Run vom 2026-11-30 baute deshalb noch auf Node 20 (mit
+      `EBADENGINE`-Warnung für vitest 5.1.2, ohne Folgen). Auf 24 erst, wenn `claw`
+      und die Prod-Laufzeit (`node-v22.23.3`) mitziehen.
+    - **Reset-Mail auf Dev belegen**: temporärer Nutzer mit eigener Adresse, danach
+      löschen — Dev trägt Prod-Daten mit echten Nutzer-Mails. Braucht den Dev-Admin-
+      Login und für das Log den Knock auf `claw`, also Jakob selbst.
     - **#174 Rest**: eslint 10, typescript 7, lucide-react 1.x als eigene Commits.
+    - Klein: Die Runs warnen „Node.js 20 is deprecated“ für `actions/checkout@v4`
+      und `actions/setup-node@v4` (Laufzeit der Actions, nicht unsere Node-Version).
 
 22. [ ] **`systemd-networkd-wait-online` endet in `failed` (beobachtet 2026-11-15, #220-Reboot)**:
     der Boot ist mit 34,8 s (Userspace 19,1 s) in Ordnung, aber die Unit läuft nach dem

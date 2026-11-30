@@ -1,5 +1,16 @@
 # Persistenz-Log
 
+## 2026-11-30 — #175 geschlossen, #174 auf Dev deployt (#174, #175)
+
+* **Update**: `HANDOFF.md` (Aufgabe 21 auf den gepushten Stand, #175 und #218
+  zu), `PITFALLS.md` (Änderungen an `deploy-dev.yml` wirken erst nach dem Merge
+  nach `master`).
+* **Reason**: Der Deploy-Run zu `1341693` baute trotz der Umstellung noch auf
+  Node 20, weil `workflow_run` die Workflow-Datei vom Default-Branch nimmt.
+* **Verifikation**: CI-Run 46475818594 grün auf Node 24.22.3, Deploy-Run
+  46476075833 grün (Release `1341693`, Health-Check ok, `npm ci` holt xlsx vom
+  CDN), `https://catchlogx.graf.priv.at` antwortet mit 200.
+
 ## 2026-11-30 — Dependency-Upgrades #174 (Sicherheit) und #175 (Angleichung)
 
 * **Update**: `DECISIONS.md` (neu: xlsx kommt vom SheetJS-CDN), `PITFALLS.md`
