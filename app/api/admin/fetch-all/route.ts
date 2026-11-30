@@ -4,12 +4,13 @@ import { fetchAllData } from "@/services/adminService";
 
 export const GET = withAdminAuth(async () => {
   try {
-    const { imports, users } = await fetchAllData();
+    const { imports, users, minActiveAdmins } = await fetchAllData();
 
     return NextResponse.json(
       {
         imports: imports,
         users: users,
+        minActiveAdmins,
       },
       { status: 200 },
     );

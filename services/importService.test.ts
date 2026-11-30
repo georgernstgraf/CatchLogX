@@ -596,8 +596,8 @@ describe("deleteImport", () => {
     expect(options.timeout).toBeGreaterThanOrEqual(60_000);
   });
 
-  it.each(["ADMIN", "SUPER_ADMIN"] as const)("lets a %s delete a foreign import", async (role) => {
-    const result = await deleteImport("imp-1", { id: "boss", role });
+  it("lets an ADMIN delete a foreign import", async () => {
+    const result = await deleteImport("imp-1", { id: "boss", role: "ADMIN" });
 
     expect(result).toMatchObject({ deleted: true });
     expect(prisma.fishCatch.deleteMany).toHaveBeenCalled();

@@ -16,6 +16,10 @@ vi.mock("@/lib/prisma", () => ({
       update: vi.fn(),
       delete: vi.fn(),
     },
+    // The admin-reducing paths run in a transaction with an advisory lock;
+    // the mock hands the same client to the callback.
+    $transaction: vi.fn(),
+    $executeRaw: vi.fn(),
   },
 }));
 vi.mock("@/services/importService", () => ({
@@ -34,7 +38,10 @@ import {
   updateUser,
 } from "@/services/adminService";
 
-type Role = "VIEWER" | "ADMIN" | "SUPER_ADMIN";
+type Role = "VIEWER" | "ADMIN";
+
+const minAdminsReason = (n: number) =>
+  `At least ${n} active admin${n === 1 ? "" : "s"} must remain.`;
 
 function actor(role: Role, isActive = true, id = "actor") {
   return { user: { id, username: "actor", role, isActive } };
@@ -49,6 +56,8 @@ beforeEach(() => {
   for (const method of ["log", "info", "warn", "error"] as const) {
     vi.spyOn(console, method).mockImplementation(() => {});
   }
+  vi.mocked(prisma.$transaction).mockImplementation((async (fn: any) =>
+    fn(prisma)) as any);
   vi.mocked(prisma.user.update).mockImplementation((async ({ data }: any) => ({
     id: "target",
     username: "target",
@@ -58,6 +67,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
 });
 
 // --- aggregate for the admin panel ------------------------------------------
@@ -76,6 +86,7 @@ describe("fetchAllData", () => {
     expect(result.users).toHaveLength(1);
     expect(result.imports).toEqual([{ id: "imp-1", fileName: "a.xlsx" }]);
     expect(listImports).toHaveBeenCalledOnce();
+    expect(result.minActiveAdmins).toBe(2);
 
     const select = vi.mocked(prisma.user.findMany).mock.calls[0][0]!.select!;
     expect(select).not.toHaveProperty("hashedPassword");
@@ -90,7 +101,7 @@ describe("updateUser", () => {
   }
 
   it("forbids inactive actors without touching the DB", async () => {
-    expect(await updateUser("target", {}, actor("SUPER_ADMIN", false))).toEqual(
+    expect(await updateUser("target", {}, actor("ADMIN", false))).toEqual(
       { forbidden: true, reason: "Inactive users cannot manage accounts" },
     );
     expect(prisma.user.findUnique).not.toHaveBeenCalled();
@@ -106,32 +117,11 @@ describe("updateUser", () => {
   it.each<[string, Role, ReturnType<typeof target>, object, string]>([
     ["a viewer", "VIEWER", target("VIEWER"), {}, "Admin access required"],
     [
-      "an admin editing another admin",
-      "ADMIN",
-      target("ADMIN"),
-      {},
-      "Admins can only edit viewer accounts",
-    ],
-    [
-      "an admin editing a super admin",
-      "ADMIN",
-      target("SUPER_ADMIN"),
-      {},
-      "Admins can only edit viewer accounts",
-    ],
-    [
-      "an admin changing a role",
-      "ADMIN",
-      target("VIEWER"),
+      "a viewer promoting themselves",
+      "VIEWER",
+      target("VIEWER", true, "actor"),
       { role: "ADMIN" },
-      "Only super admins can change user roles",
-    ],
-    [
-      "an admin changing activation",
-      "ADMIN",
-      target("VIEWER"),
-      { isActive: false },
-      "Only super admins can change activation state",
+      "Admin access required",
     ],
   ])("forbids %s", async (_label, role, existing, body, reason) => {
     givenTarget(existing);
@@ -140,6 +130,23 @@ describe("updateUser", () => {
       reason,
     });
     expect(prisma.user.update).not.toHaveBeenCalled();
+  });
+
+  it.each<[string, ReturnType<typeof target>, object]>([
+    ["edit another admin", target("ADMIN"), { name: "New" }],
+    ["appoint an admin", target("VIEWER"), { role: "ADMIN" }],
+    ["demote another admin", target("ADMIN"), { role: "VIEWER" }],
+    ["deactivate another admin", target("ADMIN"), { isActive: false }],
+    ["deactivate a viewer", target("VIEWER"), { isActive: false }],
+    ["reactivate an admin", target("ADMIN", false), { isActive: true }],
+  ])("lets an admin %s with three active admins (#227)", async (_label, existing, body) => {
+    givenTarget(existing);
+    vi.mocked(prisma.user.count).mockResolvedValue(3);
+
+    expect(await updateUser("target", body, actor("ADMIN"))).toHaveProperty(
+      "updatedUser",
+    );
+    expect(vi.mocked(prisma.user.update).mock.calls[0][0].data).toEqual(body);
   });
 
   it("lets an admin edit a viewer", async () => {
@@ -167,7 +174,7 @@ describe("updateUser", () => {
     vi.mocked(prisma.user.findFirst).mockResolvedValue({ id: "other" } as any);
 
     expect(
-      await updateUser("target", { username: "taken" }, actor("SUPER_ADMIN")),
+      await updateUser("target", { username: "taken" }, actor("ADMIN")),
     ).toEqual({ conflict: true });
     expect(prisma.user.findFirst).toHaveBeenCalledWith({
       where: { AND: [{ id: { not: "target" } }, { OR: [{ username: "taken" }] }] },
@@ -176,34 +183,106 @@ describe("updateUser", () => {
 
   it("skips the conflict check when neither username nor e-mail change", async () => {
     givenTarget(target("VIEWER"));
-    await updateUser("target", { name: "x" }, actor("SUPER_ADMIN"));
+    await updateUser("target", { name: "x" }, actor("ADMIN"));
     expect(prisma.user.findFirst).not.toHaveBeenCalled();
   });
 
-  it.each([{ role: "ADMIN" as const }, { isActive: false }])(
-    "protects the last active super admin (%o)",
-    async (body) => {
-      givenTarget(target("SUPER_ADMIN"));
-      vi.mocked(prisma.user.count).mockResolvedValue(1);
-      expect(await updateUser("target", body, actor("SUPER_ADMIN"))).toEqual({
-        forbidden: true,
-        reason: "Cannot demote or deactivate the last active super admin",
-      });
-    },
-  );
-
-  it("allows demoting a super admin when another one is active", async () => {
-    givenTarget(target("SUPER_ADMIN"));
+  it.each<[string, string, object]>([
+    ["demote another admin", "target", { role: "VIEWER" }],
+    ["deactivate another admin", "target", { isActive: false }],
+    ["demote themselves", "actor", { role: "VIEWER" }],
+    ["deactivate themselves", "actor", { isActive: false }],
+  ])("refuses to %s when only two admins are active (#227)", async (_label, id, body) => {
+    givenTarget(target("ADMIN", true, id));
     vi.mocked(prisma.user.count).mockResolvedValue(2);
-    await updateUser("target", { role: "ADMIN" }, actor("SUPER_ADMIN"));
-    expect(vi.mocked(prisma.user.update).mock.calls[0][0].data).toEqual({
-      role: "ADMIN",
+
+    expect(await updateUser(id, body, actor("ADMIN"))).toEqual({
+      forbidden: true,
+      reason: minAdminsReason(2),
     });
+    expect(prisma.user.count).toHaveBeenCalledWith({
+      where: { role: "ADMIN", isActive: true },
+    });
+    expect(prisma.user.update).not.toHaveBeenCalled();
+  });
+
+  it("checks under a lock and re-reads the account inside the transaction (#227)", async () => {
+    givenTarget(target("ADMIN"));
+    vi.mocked(prisma.user.count).mockResolvedValue(3);
+
+    await updateUser("target", { role: "VIEWER" }, actor("ADMIN"));
+
+    expect(prisma.$transaction).toHaveBeenCalledOnce();
+    expect(prisma.$executeRaw).toHaveBeenCalledOnce();
+    expect(prisma.user.findUnique).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps blocking reductions while already below N, but allows promotions (#227)", async () => {
+    vi.stubEnv("MIN_ACTIVE_ADMINS", "3");
+    vi.mocked(prisma.user.count).mockResolvedValue(2);
+
+    givenTarget(target("ADMIN"));
+    expect(await updateUser("target", { isActive: false }, actor("ADMIN"))).toEqual({
+      forbidden: true,
+      reason: minAdminsReason(3),
+    });
+
+    givenTarget(target("VIEWER"));
+    expect(
+      await updateUser("target", { role: "ADMIN" }, actor("ADMIN")),
+    ).toHaveProperty("updatedUser");
+  });
+
+  it("protects only the last admin with MIN_ACTIVE_ADMINS=1 (#227)", async () => {
+    vi.stubEnv("MIN_ACTIVE_ADMINS", "1");
+    givenTarget(target("ADMIN"));
+
+    vi.mocked(prisma.user.count).mockResolvedValue(2);
+    expect(
+      await updateUser("target", { role: "VIEWER" }, actor("ADMIN")),
+    ).toHaveProperty("updatedUser");
+
+    vi.mocked(prisma.user.count).mockResolvedValue(1);
+    expect(await updateUser("target", { role: "VIEWER" }, actor("ADMIN"))).toEqual({
+      forbidden: true,
+      reason: minAdminsReason(1),
+    });
+  });
+
+  it("fails loudly on an invalid MIN_ACTIVE_ADMINS (#227)", async () => {
+    vi.stubEnv("MIN_ACTIVE_ADMINS", "0");
+    givenTarget(target("ADMIN"));
+
+    await expect(
+      updateUser("target", { role: "VIEWER" }, actor("ADMIN")),
+    ).rejects.toThrow("MIN_ACTIVE_ADMINS must be a positive integer");
+    expect(prisma.user.update).not.toHaveBeenCalled();
+  });
+
+  it("does not count when an inactive admin is set inactive again (#227)", async () => {
+    givenTarget(target("ADMIN", false));
+    vi.mocked(prisma.user.count).mockResolvedValue(1);
+
+    expect(
+      await updateUser("target", { isActive: false }, actor("ADMIN")),
+    ).toHaveProperty("updatedUser");
+  });
+
+  it("lets the only admin edit their details: the GUI sends role and status unchanged (#227)", async () => {
+    givenTarget(target("ADMIN", true, "actor"));
+    vi.mocked(prisma.user.count).mockResolvedValue(1);
+
+    const result = await updateUser(
+      "actor",
+      { name: "Me", role: "ADMIN", isActive: true },
+      actor("ADMIN"),
+    );
+    expect(result).toHaveProperty("updatedUser");
   });
 
   it("hashes a new password and forces a password change", async () => {
     givenTarget(target("VIEWER"));
-    await updateUser("target", { password: "pw" }, actor("SUPER_ADMIN"));
+    await updateUser("target", { password: "pw" }, actor("ADMIN"));
     expect(vi.mocked(prisma.user.update).mock.calls[0][0].data).toEqual({
       hashedPassword: "hashed:pw",
       isFirstLogin: true,
@@ -212,7 +291,7 @@ describe("updateUser", () => {
 
   it("allows clearing the display name", async () => {
     givenTarget(target("VIEWER"));
-    await updateUser("target", { name: "" }, actor("SUPER_ADMIN"));
+    await updateUser("target", { name: "" }, actor("ADMIN"));
     expect(vi.mocked(prisma.user.update).mock.calls[0][0].data).toEqual({
       name: "",
     });
@@ -256,7 +335,7 @@ describe("deleteUser", () => {
   }
 
   it("forbids inactive actors", async () => {
-    expect(await deleteUser("target", actor("SUPER_ADMIN", false))).toEqual({
+    expect(await deleteUser("target", actor("ADMIN", false))).toEqual({
       forbidden: true,
       reason: "Inactive users cannot delete accounts",
     });
@@ -279,13 +358,12 @@ describe("deleteUser", () => {
     },
   );
 
-  it("forbids admins deleting active non-viewers", async () => {
+  it("lets an admin delete another active admin with three active admins (#227)", async () => {
     givenTarget(target("ADMIN"));
+    vi.mocked(prisma.user.count).mockResolvedValue(3);
     expect(await deleteUser("target", actor("ADMIN"))).toEqual({
-      forbidden: true,
-      reason: "Admins can only delete active viewer accounts",
+      success: true,
     });
-    expect(prisma.user.delete).not.toHaveBeenCalled();
   });
 
   it("lets admins delete inactive accounts of any role", async () => {
@@ -296,21 +374,27 @@ describe("deleteUser", () => {
     expect(prisma.user.delete).toHaveBeenCalledWith({ where: { id: "target" } });
   });
 
-  it("protects the last active super admin", async () => {
-    givenTarget(target("SUPER_ADMIN"));
-    vi.mocked(prisma.user.count).mockResolvedValue(1);
-    expect(await deleteUser("target", actor("SUPER_ADMIN"))).toEqual({
+  it.each([
+    ["another admin", "target"],
+    ["themselves", "actor"],
+  ])("refuses to delete %s when only two admins are active (#227)", async (_label, id) => {
+    givenTarget(target("ADMIN", true, id));
+    vi.mocked(prisma.user.count).mockResolvedValue(2);
+
+    expect(await deleteUser(id, actor("ADMIN"))).toEqual({
       forbidden: true,
-      reason: "Cannot delete the last active super admin",
+      reason: minAdminsReason(2),
     });
+    expect(prisma.user.delete).not.toHaveBeenCalled();
   });
 
-  it("lets a super admin delete another super admin", async () => {
-    givenTarget(target("SUPER_ADMIN"));
-    vi.mocked(prisma.user.count).mockResolvedValue(2);
-    expect(await deleteUser("target", actor("SUPER_ADMIN"))).toEqual({
+  it("deletes inactive admins without counting (#227)", async () => {
+    givenTarget(target("ADMIN", false));
+    vi.mocked(prisma.user.count).mockResolvedValue(1);
+    expect(await deleteUser("target", actor("ADMIN"))).toEqual({
       success: true,
     });
+    expect(prisma.user.count).not.toHaveBeenCalled();
   });
 
   it("lets an admin delete a viewer", async () => {

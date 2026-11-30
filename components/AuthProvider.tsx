@@ -5,7 +5,7 @@ interface User {
   id: string;
   username: string;
   name: string | null;
-  role: "VIEWER" | "ADMIN" | "SUPER_ADMIN";
+  role: "VIEWER" | "ADMIN";
   isActive: boolean;
   isFirstLogin: boolean;
 }

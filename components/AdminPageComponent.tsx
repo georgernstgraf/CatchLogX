@@ -15,7 +15,11 @@ import {
 } from "lucide-react";
 import AdminTemplateFilesManager from "./AdminTemplateFilesManager";
 import AdminFishSpeciesManager from "./AdminFishSpeciesManager";
-import { useAuth } from "./AuthProvider";
+import {
+  DEFAULT_MIN_ACTIVE_ADMINS,
+  isAdminReductionLocked,
+  minActiveAdminsReason,
+} from "@/lib/admin-policy";
 import { formatDateTime } from "@/lib/format";
 
 /** One `Imports` row (#202): an import commits directly, no review step. */
@@ -36,7 +40,7 @@ type User = {
   username: string;
   email: string;
   name: string;
-  role: "VIEWER" | "ADMIN" | "SUPER_ADMIN";
+  role: "VIEWER" | "ADMIN";
   isActive: boolean;
   createdAt: string;
 };
@@ -51,12 +55,13 @@ function formatDate(dateString: string): string {
 }
 
 const AdminPageComponent = () => {
-  const { user: currentUser } = useAuth();
-  const isCurrentUserSuperAdmin = currentUser?.role === "SUPER_ADMIN";
 
   const [activeTab, setActiveTab] = useState("imports");
   const [imports, setImports] = useState<ImportItem[]>([]);
   const [users, setUsers] = useState<User[]>([]);
+  const [minActiveAdmins, setMinActiveAdmins] = useState(
+    DEFAULT_MIN_ACTIVE_ADMINS,
+  );
   const [showCreateUserModal, setShowCreateUserModal] = useState(false);
   const [showEditUserModal, setShowEditUserModal] = useState(false);
   const [editingUserId, setEditingUserId] = useState<string | null>(null);
@@ -81,7 +86,7 @@ const AdminPageComponent = () => {
     email: "",
     username: "",
     name: "",
-    role: "VIEWER" as "VIEWER" | "ADMIN" | "SUPER_ADMIN",
+    role: "VIEWER" as "VIEWER" | "ADMIN",
     isActive: true,
     password: "",
   });
@@ -97,6 +102,9 @@ const AdminPageComponent = () => {
       const data = await response.json();
       if (response.ok) {
         setUsers(data.users);
+        if (typeof data.minActiveAdmins === "number") {
+          setMinActiveAdmins(data.minActiveAdmins);
+        }
         setImports(data.imports);
       }
     } catch (error) {
@@ -120,6 +128,16 @@ const AdminPageComponent = () => {
       );
     });
   }, [importSearch, imports]);
+
+  // The server enforces the same rule; here it only disables the controls (#227).
+  const activeAdminCount = users.filter(
+    (user) => user.role === "ADMIN" && user.isActive,
+  ).length;
+  const isAdminLocked = (user: User) =>
+    isAdminReductionLocked(user, activeAdminCount, minActiveAdmins);
+  const adminLockReason = minActiveAdminsReason(minActiveAdmins);
+  const editingUser = users.find((user) => user.id === editingUserId);
+  const isEditingLocked = editingUser ? isAdminLocked(editingUser) : false;
 
   const handleDownload = async (importId: string) => {
     try {
@@ -617,12 +635,30 @@ const AdminPageComponent = () => {
                                   onClick={() =>
                                     setDeleteConfirmUserId(user.id)
                                   }
-                                  className="text-red-600 hover:text-red-800 flex items-center"
-                                  title="Delete user"
+                                  disabled={isAdminLocked(user)}
+                                  aria-describedby={
+                                    isAdminLocked(user)
+                                      ? `delete-locked-hint-${user.id}`
+                                      : undefined
+                                  }
+                                  className="text-red-600 hover:text-red-800 flex items-center disabled:text-gray-400 disabled:cursor-not-allowed"
+                                  title={
+                                    isAdminLocked(user)
+                                      ? adminLockReason
+                                      : "Delete user"
+                                  }
                                 >
                                   <Trash2 size={16} className="mr-1" />
                                   Delete
                                 </button>
+                                {isAdminLocked(user) && (
+                                  <span
+                                    id={`delete-locked-hint-${user.id}`}
+                                    className="sr-only"
+                                  >
+                                    {adminLockReason}
+                                  </span>
+                                )}
                               </div>
                             )}
                           </td>
@@ -846,22 +882,20 @@ const AdminPageComponent = () => {
                 </label>
                 <select
                   value={editUser.role}
+                  disabled={isEditingLocked}
+                  aria-describedby={
+                    isEditingLocked ? "edit-locked-hint" : undefined
+                  }
                   onChange={(e) =>
                     setEditUser({
                       ...editUser,
-                      role: e.target.value as
-                        | "VIEWER"
-                        | "ADMIN"
-                        | "SUPER_ADMIN",
+                      role: e.target.value as "VIEWER" | "ADMIN",
                     })
                   }
-                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#357174] bg-white dark:bg-gray-900 text-gray-800 dark:text-gray-200"
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#357174] bg-white dark:bg-gray-900 text-gray-800 dark:text-gray-200 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   <option value="VIEWER">Viewer</option>
                   <option value="ADMIN">Admin</option>
-                  {isCurrentUserSuperAdmin && (
-                    <option value="SUPER_ADMIN">Super Admin</option>
-                  )}
                 </select>
               </div>
               <div>
@@ -870,17 +904,29 @@ const AdminPageComponent = () => {
                 </label>
                 <select
                   value={editUser.isActive ? "ACTIVE" : "INACTIVE"}
+                  disabled={isEditingLocked}
+                  aria-describedby={
+                    isEditingLocked ? "edit-locked-hint" : undefined
+                  }
                   onChange={(e) =>
                     setEditUser({
                       ...editUser,
                       isActive: e.target.value === "ACTIVE",
                     })
                   }
-                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#357174] bg-white dark:bg-gray-900 text-gray-800 dark:text-gray-200"
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#357174] bg-white dark:bg-gray-900 text-gray-800 dark:text-gray-200 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   <option value="ACTIVE">Active</option>
                   <option value="INACTIVE">Inactive</option>
                 </select>
+                {isEditingLocked && (
+                  <p
+                    id="edit-locked-hint"
+                    className="text-xs text-gray-500 dark:text-gray-400 mt-1"
+                  >
+                    {adminLockReason}
+                  </p>
+                )}
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">

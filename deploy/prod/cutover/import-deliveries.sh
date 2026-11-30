@@ -19,7 +19,7 @@
 # differs from the table below aborts with exit 1. With `--probe` the opposite
 # is asserted: the file must be rejected (400) and must not write anything.
 #
-# Credentials: the import needs a SUPER_ADMIN session. The cutover creates a
+# Credentials: the import needs an ADMIN session. The cutover creates a
 # temporary account for it and deletes it again afterwards (README, Phase 2).
 set -u
 

@@ -51,6 +51,7 @@ Follow these without question. Do not deviate unless explicitly told.
 - Protect API routes by wrapping the handler: `export const GET = withAuth(async (request, sessionData, context) => …)` from `@/lib/auth-middleware` (#98)
 - Admin-only routes use `withAdminAuth()` from `@/lib/admin-middleware` the same way. Do not hand-roll `requireX()` + `instanceof NextResponse` in route handlers (#98)
 - `middleware.ts` provides an additional cookie-check layer at the edge for `/api/admin/*`
+- Two roles only, `ADMIN` and `VIEWER` (#227): check `role === "ADMIN"`. The minimum-admins rule lives in `lib/admin-policy.ts` and is shared by service and GUI
 
 ## Styling
 - Tailwind CSS v4 utility classes
@@ -88,6 +89,9 @@ Follow these without question. Do not deviate unless explicitly told.
 
 ## Environment Variables
 Required: `DATABASE_URL` (PostgreSQL connection string).
+`MIN_ACTIVE_ADMINS` (optional, default 2, #227): how many active admins must remain. A value
+that is not a positive integer is a configuration error (the user actions answer 500), not a
+fallback to 2.
 Mailer vars: `NODEMAILER_HOST` (required), `NODEMAILER_PORT` (default 587), `NODEMAILER_SECURE`,
 `NODEMAILER_FROM` (sender address; falls back to `NODEMAILER_USER`), `NODEMAILER_USER` +
 `NODEMAILER_PASSWORD` (optional, but only **together** — both unset = auth-less relay, as on

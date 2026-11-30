@@ -34,9 +34,10 @@ Business rules and domain relationships not obvious from code.
 - A FishCatch belongs to exactly one Sampling and one FishSpecies
 - FishSpecies names are unique; a species cannot be deleted while catches reference it (`onDelete: Restrict`)
 - User sessions expire after 30 days
-- User roles: `USER`, `ADMIN`, `SUPER_ADMIN` (`UserRoles` enum); only `SUPER_ADMIN` may create or remove `ADMIN`s
+- User roles: `ADMIN` and `VIEWER` (`UserRoles` enum, #227); every active `ADMIN` may manage all accounts, including appointing and removing other admins
+- At least `MIN_ACTIVE_ADMINS` (default 2) active admins must remain: any demotion, deactivation or deletion of an active admin that would drop below N is refused, whoever does it. Promoting a viewer is always allowed and is the way out (`lib/admin-policy.ts`)
 - Users with `isFirstLogin: true` are forced to change password before accessing the app
-- Admin panel is only accessible to users with role `ADMIN` or `SUPER_ADMIN`
+- Admin panel is only accessible to users with role `ADMIN`
 - An Import owns its Samplings: deleting it deletes its catches, its samplings, the original file and the row itself; `river_sites` and `fish_species` stay
 - Upload validation checks `species` against the `fish_species` master, never against the `List` sheet of the uploaded file; one unknown name rejects the whole file
 - PIT numbers (pitDec) can be validated for uniqueness and also checked across files

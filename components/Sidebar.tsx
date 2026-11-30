@@ -80,10 +80,7 @@ const Sidebar = () => {
           <div className="space-y-4 mt-4">
             {links
               .filter(
-                (link) =>
-                  !link.protected ||
-                  user?.role === "ADMIN" ||
-                  user?.role === "SUPER_ADMIN",
+                (link) => !link.protected || user?.role === "ADMIN",
               )
               .map((link) => (
                 <div

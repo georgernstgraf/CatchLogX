@@ -398,8 +398,6 @@ export type DeleteImportResult =
   | { notFound: true; deleted?: never; forbidden?: never }
   | { forbidden: true; deleted?: never; notFound?: never };
 
-const adminRoles = new Set<UserRoles>(["ADMIN", "SUPER_ADMIN"]);
-
 /**
  * Deletes an import: its catches, its samplings, the original file **and the
  * `Imports` row itself**. Nothing is left behind — no tombstone (#184,
@@ -420,7 +418,7 @@ export async function deleteImport(
   });
 
   if (!record) return { notFound: true };
-  if (record.userId !== actor.id && !adminRoles.has(actor.role)) {
+  if (record.userId !== actor.id && actor.role !== "ADMIN") {
     return { forbidden: true };
   }
 
@@ -529,7 +527,7 @@ export async function getImportFile(
   if (
     actor &&
     record.userId !== actor.id &&
-    !adminRoles.has(actor.role)
+    actor.role !== "ADMIN"
   ) {
     return null;
   }

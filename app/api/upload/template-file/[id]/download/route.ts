@@ -31,8 +31,7 @@ export async function GET(
   try {
     const { id } = await context.params;
 
-    const canSeeHidden =
-      session.user.role === "ADMIN" || session.user.role === "SUPER_ADMIN";
+    const canSeeHidden = session.user.role === "ADMIN";
 
     const templateFile = await getTemplateFileForDownload(id, canSeeHidden);
 
