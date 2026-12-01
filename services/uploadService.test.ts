@@ -786,6 +786,7 @@ describe("processBulkUpload: one sampling, one file (#219)", () => {
     if (result.success) return;
     const message = result.report[0].errors[0].message;
     expect(message).toMatch(/^1 sampling of this file already exists/);
+    expect(message).toContain("Delete the earlier import first");
     expect(message).toContain("Danube / Site A / 2024-05-01 (2 rows)");
     expect(message).toContain('import "2026-11-01_old.xlsx" (imp-old, 2026-11-01)');
     expect(message).not.toContain("2024-06-01");
@@ -808,9 +809,13 @@ describe("processBulkUpload: one sampling, one file (#219)", () => {
     expect(result).toMatchObject({ success: false, status: 409 });
     if (result.success) return;
     expect(result.report[0].status).toBe("passed");
-    expect(result.report[1].errors[0].message).toContain(
+    const message = result.report[1].errors[0].message;
+    expect(message).toContain(
       'Danube / Site A / 2024-05-01 (1 row) — file "2026-11-30_A.xlsx" in this upload',
     );
+    // Deleting an import does not help here; one of the files has to go (#219).
+    expect(message).not.toContain("Delete the earlier import");
+    expect(message).toContain("Remove one of the files from this upload");
     expect(writeImports).not.toHaveBeenCalled();
   });
 

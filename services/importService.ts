@@ -63,25 +63,43 @@ export class DuplicateImportError extends Error {
   }
 }
 
+const CONFLICT_MESSAGES = {
+  fileName:
+    "Another import with the same file name finished first. Nothing was imported — check the import list before trying again.",
+  sampling:
+    "Another import with the same sampling (site + date) finished first. Nothing was imported — check the import list before trying again.",
+  site:
+    "A parallel import created the same site at the same time. Nothing was imported — please upload again.",
+} as const;
+
 /**
- * Thrown when a unique index refuses the write (#219): a parallel upload
- * imported the same file name or one of the same samplings first.
+ * Thrown when a unique index refuses the write because a parallel upload got
+ * there first (#219). The message names what collided.
  */
 export class ImportConflictError extends Error {
-  constructor() {
-    super(
-      "Another import with the same file name or the same sampling (site + date) finished first. Nothing was imported — check the import list before trying again.",
-    );
+  constructor(readonly kind: keyof typeof CONFLICT_MESSAGES) {
+    super(CONFLICT_MESSAGES[kind]);
     this.name = "ImportConflictError";
   }
 }
 
-function isUniqueViolation(error: unknown): boolean {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    (error as { code?: unknown }).code === "P2002"
-  );
+/**
+ * What a unique violation (P2002) collided on, read from Prisma's `meta`
+ * (model and fields); `null` when it is none of the import's own indexes.
+ */
+function conflictKind(error: unknown): keyof typeof CONFLICT_MESSAGES | null {
+  if (typeof error !== "object" || error === null) return null;
+  const { code, meta } = error as {
+    code?: unknown;
+    meta?: { modelName?: unknown; target?: unknown };
+  };
+  if (code !== "P2002") return null;
+
+  const target = String(meta?.target ?? "");
+  if (meta?.modelName === "Imports" && target.includes("fileName")) return "fileName";
+  if (meta?.modelName === "Sampling" && target.includes("catchDate")) return "sampling";
+  if (meta?.modelName === "RiverSite" && target.includes("siteCode")) return "site";
+  return null;
 }
 
 /** sha256 of the received bytes — the duplicate guard (#184). */
@@ -295,7 +313,8 @@ export async function writeImports(
   try {
     return await writeImportsInTransaction(files, userId, batchId, species);
   } catch (error) {
-    if (isUniqueViolation(error)) throw new ImportConflictError();
+    const kind = conflictKind(error);
+    if (kind) throw new ImportConflictError(kind);
     throw error;
   }
 }

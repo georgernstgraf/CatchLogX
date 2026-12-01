@@ -1045,16 +1045,20 @@ async function applySamplingConflictChecks(
   const earlierInUpload = new Map<string, string>(); // key -> file name
   for (const file of files) {
     const hits: string[] = [];
+    let inDatabase = false;
+    let inUpload = false;
 
     for (const [key, ref] of file.samplings) {
       const label = `${ref.river} / ${ref.site} / ${ref.day} (${ref.rows} row${ref.rows === 1 ? "" : "s"})`;
       const existing = stored.get(key);
       const earlier = earlierInUpload.get(key);
       if (existing) {
+        inDatabase = true;
         hits.push(
           `${label} — import "${existing.fileName}" (${existing.id}, ${existing.createdAt.toISOString().slice(0, 10)})`,
         );
       } else if (earlier) {
+        inUpload = true;
         hits.push(`${label} — file "${earlier}" in this upload`);
       }
     }
@@ -1072,11 +1076,23 @@ async function applySamplingConflictChecks(
         : "";
     const message =
       `${hits.length} sampling${hits.length === 1 ? " of this file already exists" : "s of this file already exist"}` +
-      ` — a sampling (site + date) comes from exactly one file. Delete the earlier import first to replace it: ${listed}${more}`;
+      ` — a sampling (site + date) comes from exactly one file. ${conflictAdvice(inDatabase, inUpload)}: ${listed}${more}`;
 
     file.fileError = file.fileError ? `${file.fileError} ${message}` : message;
     file.conflict = true;
   }
+}
+
+/**
+ * What helps against a sampling conflict (#219): deleting the earlier import
+ * when the sampling is already stored, removing a file when two files of the
+ * same upload carry it.
+ */
+function conflictAdvice(inDatabase: boolean, inUpload: boolean): string {
+  const deleteImport = "Delete the earlier import first to replace it";
+  const removeFile = "Remove one of the files from this upload";
+  if (inDatabase && inUpload) return `${deleteImport}, and ${removeFile.toLowerCase()}`;
+  return inDatabase ? deleteImport : removeFile;
 }
 
 /** Report entry for a file of an upload that was refused by its file names. */

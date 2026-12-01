@@ -458,28 +458,61 @@ describe("writeImports", () => {
     expect(prisma.fishCatch.createMany).not.toHaveBeenCalled();
   });
 
-  it.each(["imports", "sampling"] as const)(
-    "turns a unique violation on %s into an ImportConflictError (#219)",
-    async (model) => {
-      const unique = Object.assign(new Error("Unique constraint failed"), {
-        code: "P2002",
-      });
-      if (model === "imports") {
-        vi.mocked(prisma.imports.create).mockRejectedValueOnce(unique);
-      } else {
-        vi.mocked(prisma.sampling.create).mockRejectedValueOnce(unique);
-      }
+  const uniqueViolation = (modelName: string, target: string[]) =>
+    Object.assign(new Error("Unique constraint failed"), {
+      code: "P2002",
+      meta: { modelName, target },
+    });
+  const writeOne = () =>
+    writeImports(
+      [{ fileName: "a.xlsx", buffer: workbook([row()]) }],
+      "u1",
+      "batch-1",
+      species,
+    );
 
-      await expect(
-        writeImports(
-          [{ fileName: "a.xlsx", buffer: workbook([row()]) }],
-          "u1",
-          "batch-1",
-          species,
-        ),
-      ).rejects.toBeInstanceOf(ImportConflictError);
-    },
-  );
+  it.each<[string, () => void, RegExp]>([
+    [
+      "file name",
+      () =>
+        vi
+          .mocked(prisma.imports.create)
+          .mockRejectedValueOnce(uniqueViolation("Imports", ["fileName"])),
+      /same file name/,
+    ],
+    [
+      "sampling",
+      () =>
+        vi
+          .mocked(prisma.sampling.create)
+          .mockRejectedValueOnce(uniqueViolation("Sampling", ["siteId", "catchDate"])),
+      /same sampling \(site \+ date\)/,
+    ],
+    [
+      "site",
+      () =>
+        vi
+          .mocked(prisma.riverSite.upsert)
+          .mockRejectedValueOnce(uniqueViolation("RiverSite", ["siteCode"])),
+      /created the same site at the same time.*upload again/,
+    ],
+  ])("names the %s in a unique violation (#219)", async (_label, arrange, message) => {
+    arrange();
+
+    const error = await writeOne().catch((e) => e);
+    expect(error).toBeInstanceOf(ImportConflictError);
+    expect(error.message).toMatch(message);
+  });
+
+  it("rethrows a unique violation it cannot attribute", async () => {
+    vi.mocked(prisma.imports.create).mockRejectedValueOnce(
+      uniqueViolation("Other", ["x"]),
+    );
+
+    const error = await writeOne().catch((e) => e);
+    expect(error).not.toBeInstanceOf(ImportConflictError);
+    expect(error.code).toBe("P2002");
+  });
 
   it("rethrows other database errors unchanged", async () => {
     vi.mocked(prisma.sampling.create).mockRejectedValueOnce(new Error("database down"));
