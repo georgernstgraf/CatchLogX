@@ -388,6 +388,30 @@ describe("deleteUser", () => {
     expect(prisma.user.delete).not.toHaveBeenCalled();
   });
 
+  it("refuses when the account was reactivated after the first read (#227)", async () => {
+    vi.mocked(prisma.user.findUnique)
+      .mockResolvedValueOnce(target("ADMIN", false) as any) // outside: inactive
+      .mockResolvedValueOnce(target("ADMIN", true) as any); // inside: active
+    vi.mocked(prisma.user.count).mockResolvedValue(2);
+
+    expect(await deleteUser("target", actor("ADMIN"))).toMatchObject({
+      forbidden: true,
+    });
+    expect(prisma.user.delete).not.toHaveBeenCalled();
+  });
+
+  it("deletes when the account was deactivated after the first read (#227)", async () => {
+    vi.mocked(prisma.user.findUnique)
+      .mockResolvedValueOnce(target("ADMIN", true) as any) // outside: active
+      .mockResolvedValueOnce(target("ADMIN", false) as any); // inside: inactive
+    vi.mocked(prisma.user.count).mockResolvedValue(2);
+
+    expect(await deleteUser("target", actor("ADMIN"))).toEqual({
+      success: true,
+    });
+    expect(prisma.user.delete).toHaveBeenCalledWith({ where: { id: "target" } });
+  });
+
   it("deletes inactive admins without counting (#227)", async () => {
     givenTarget(target("ADMIN", false));
     vi.mocked(prisma.user.count).mockResolvedValue(1);

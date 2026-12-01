@@ -259,18 +259,13 @@ export async function deleteUser(
     return { forbidden: true, reason: "Admin access required" };
   }
 
-  // Deleting an active admin is checked under the minimum-admins rule (#227).
-  if (user.role === "ADMIN" && user.isActive) {
-    const result = await withAdminMinimum(id, async (tx) => {
-      await tx.user.delete({ where: { id } });
-      return { success: true as const };
-    });
-    if (!("success" in result)) return result;
-  } else {
-    await prisma.user.delete({
-      where: { id },
-    });
-  }
+  // Always decided inside the transaction: the account is re-read under the
+  // lock, so a reactivation after the read above cannot slip past (#227).
+  const result = await withAdminMinimum(id, async (tx) => {
+    await tx.user.delete({ where: { id } });
+    return { success: true as const };
+  });
+  if (!("success" in result)) return result;
 
   console.log(
     `[ADMIN] User deleted by ${sessionData.user.username}:`,
