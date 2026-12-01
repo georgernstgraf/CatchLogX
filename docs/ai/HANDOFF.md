@@ -573,9 +573,8 @@ Superuser-Slots.
     `.npmrc` `allow-remote=root`), nodemailer 10 (`2f7430e`), uuid-Override für
     exceljs (`4a97037`), der Stand aus Dependabot-PR #218 plus FileBlob-Typfix
     (`c7986d2`), CI auf Node 24 (`1a6c6ab`), `deploy-dev.yml` auf Node 22
-    (`1341693`). `npm audit` steht bei 0 high / 7 moderate (nur
-    `@typescript-eslint`/`minimatch`, upstream blockiert). #175 und #218 sind
-    geschlossen.
+    (`1341693`). #175 und #218 sind geschlossen. Seit 2026-12-01 meldet
+    `npm audit` **0 Funde** (siehe #174-Rest unten).
     Offen:
     - **Prod-Deploy** (Runtime-Deps xlsx, nodemailer, next, react, prisma): Release-PR
       `dev` → `master`, `cdn.sheetjs.com` muss vom `boku`-Runner erreichbar bleiben.
@@ -593,7 +592,16 @@ Superuser-Slots.
       App-Account auf Dev (nur SSH als `catchlogx`), deshalb wartet der Test auf
       Georg: entweder ein persönlicher Account für Jakob (dann reicht
       `POST /api/forgot-password` mit dessen Username) oder Georg testet selbst.
-    - **#174 Rest**: eslint 10, typescript 7, lucide-react 1.x als eigene Commits.
+    - **#174-Rest (2026-12-01, lokal committet)**: lucide-react 1.85 (`4e45d5f`),
+      eslint 10 mit drei Plugin-Overrides und Wächtertest `eslint.config.test.ts`
+      (`ef51485`), TypeScript 6.0 (`d67295a`), cross-spawn 7.1.2 (`30d3c25`, das
+      critical-Advisory GHSA-ghv9-86vm-4v8m erschien am 2026-12-01 und betraf auch
+      den gepushten Stand), typescript-eslint 8.74 und minimatch 11 (`b302143`).
+      Damit meldet `npm audit` 0 Funde. **Offen: TypeScript 7.** typescript-eslint
+      8.74 bricht mit „does not support TS 7.0“ ab (typescript-eslint#10940).
+      `tsc` 7.0.2 und `next build` laufen mit unserem Code fehlerfrei. Umstellen,
+      sobald typescript-eslint TS 7 unterstützt. Bis dahin bleibt `typescript`
+      auf `~6.0.3`.
     - Klein: Die Runs warnen „Node.js 20 is deprecated“ für `actions/checkout@v4`
       und `actions/setup-node@v4` (Laufzeit der Actions, nicht unsere Node-Version).
 

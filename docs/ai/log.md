@@ -1,5 +1,21 @@
 # Persistenz-Log
 
+## 2026-12-01 — #174-Rest: lucide 1.x, eslint 10, TypeScript 6.0, Audit 0 Funde (#174)
+
+* **Update**: `HANDOFF.md` (Aufgabe 21: #174-Rest umgesetzt, TypeScript 7 offen),
+  `PITFALLS.md` (drei eslint-Plugin-Overrides, `typescript` auf `~6.0.3`),
+  `STATE.md` (Audit-Bilanz 0 Funde).
+* **Reason**: Die drei Majors aus #174 sind geprüft. eslint 10 und lucide 1.x
+  ließen sich umsetzen, TypeScript 7 scheitert an typescript-eslint. Dazu kam am
+  selben Tag ein critical-Advisory für cross-spawn.
+* **Verifikation**: Plugin-Probe unter eslint 9 und 10 mit identischen Treffern
+  (jetzt als Test `eslint.config.test.ts`, rot ohne `nextVitals`), dieselben
+  130 Dateien und 12 Warnungen. Lucide-SVGs für 0.577 und 1.85 per
+  react-dom/server verglichen: 20 von 25 gleich, 3 nur mit Alias-Klassen, 2
+  leicht neu gezeichnet. TS 7 in einer Wegwerf-Kopie: tsc und build grün, Lint
+  bricht ab. Gates: lint 0 Fehler, typecheck, 450 Tests, build, npm@10 ci ohne
+  ERESOLVE, `npm audit` 0.
+
 ## 2026-11-30 — #175 geschlossen, #174 auf Dev deployt (#174, #175)
 
 * **Update**: `HANDOFF.md` (Aufgabe 21 auf den gepushten Stand, #175 und #218
