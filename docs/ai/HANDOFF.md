@@ -567,7 +567,7 @@ Superuser-Slots.
     Fehlermeldung an der Oberfläche prüfen, bevor #121/#153 als erledigt gelten.
 
 
-21. [ ] **#174 — Rest offen (#175 erledigt, 2026-11-30)**: auf `dev` gepusht und
+21. [ ] **#174 und #175 geschlossen (2026-12-01), Restpunkte unten**: auf `dev` gepusht und
     deployt (Release `1341693`, CI-Run 46475818594 auf Node 24.22.3 grün,
     Deploy-Run 46476075833 grün). Drin: xlsx per CDN auf 0.20.3 (`faf06e4`,
     `.npmrc` `allow-remote=root`), nodemailer 10 (`2f7430e`), uuid-Override für
@@ -592,12 +592,14 @@ Superuser-Slots.
       App-Account auf Dev (nur SSH als `catchlogx`), deshalb wartet der Test auf
       Georg: entweder ein persönlicher Account für Jakob (dann reicht
       `POST /api/forgot-password` mit dessen Username) oder Georg testet selbst.
-    - **#174-Rest (2026-12-01, lokal committet)**: lucide-react 1.85 (`4e45d5f`),
+    - **#174-Rest (2026-12-01, gepusht, Dev-Release `4fd61f9`, Issue geschlossen)**:
+      lucide-react 1.85 (`4e45d5f`),
       eslint 10 mit drei Plugin-Overrides und Wächtertest `eslint.config.test.ts`
       (`ef51485`), TypeScript 6.0 (`d67295a`), cross-spawn 7.1.2 (`30d3c25`, das
       critical-Advisory GHSA-ghv9-86vm-4v8m erschien am 2026-12-01 und betraf auch
       den gepushten Stand), typescript-eslint 8.74 und minimatch 11 (`b302143`).
-      Damit meldet `npm audit` 0 Funde. **Offen: TypeScript 7.** typescript-eslint
+      Damit meldet `npm audit` 0 Funde. **Bewusst zurückgestellt (Jakob, 2026-12-01):
+      TypeScript 7.** typescript-eslint
       8.74 bricht mit „does not support TS 7.0“ ab (typescript-eslint#10940).
       `tsc` 7.0.2 und `next build` laufen mit unserem Code fehlerfrei. Umstellen,
       sobald typescript-eslint TS 7 unterstützt. Bis dahin bleibt `typescript`

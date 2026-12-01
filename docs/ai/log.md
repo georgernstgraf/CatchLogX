@@ -1,5 +1,15 @@
 # Persistenz-Log
 
+## 2026-12-01 — #174 geschlossen (#174)
+
+* **Update**: `HANDOFF.md` (Aufgabe 21: #174 und #175 zu, TypeScript 7 bewusst
+  zurückgestellt).
+* **Reason**: Der #174-Rest ist gepusht und auf Dev deployt, alle
+  Akzeptanzkriterien sind erfüllt.
+* **Verifikation**: CI-Run 46638453125 grün (Node 24, 31 Testdateien),
+  Deploy-Run 46638580979 grün (Release `4fd61f9`, Health-Check ok), Dev
+  antwortet mit 200.
+
 ## 2026-12-01 — #174-Rest: lucide 1.x, eslint 10, TypeScript 6.0, Audit 0 Funde (#174)
 
 * **Update**: `HANDOFF.md` (Aufgabe 21: #174-Rest umgesetzt, TypeScript 7 offen),
