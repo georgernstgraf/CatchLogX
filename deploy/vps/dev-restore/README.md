@@ -11,6 +11,7 @@ before the run are gone (that is the point).
 | `/home/catchlogx/backups/` | `catchlogx` | the archives it reads (`*.tar.zst` + `.sha256`) |
 | `~/.local/state/catchlogx-dev-restore/last-restored` | `catchlogx` | which archive was applied last |
 | `~/tools/prisma-cli/` | `catchlogx` | pinned Prisma CLI for the migration step |
+| `~/.config/catchlogx-dev-restore/dev-admins.tsv` | `catchlogx`, mode 600 | admin accounts for the diploma team (#239), optional |
 
 ## Usage
 
@@ -44,10 +45,12 @@ restart, health check. Output goes to stderr, one line per step.
    page would answer 500 (#121).
 8. Restores the `clx_readonly` whitelist (`USAGE` on `public`, `SELECT` on
    `fish_catches`, `samplings`, `river_sites`, `fish_species`).
-9. Starts the app, polls `127.0.0.1:40873` for 30 s, and only then drops
+9. Creates or updates the **dev admin accounts** of the diploma team from
+   `dev-admins.tsv` (#239, see below); skipped when the file is missing.
+10. Starts the app, polls `127.0.0.1:40873` for 30 s, and only then drops
    `clx_prev` and writes `last-restored`.
 
-Any failure before step 9 leaves `clx_prev` in place and starts the app again
+Any failure before step 10 leaves `clx_prev` in place and starts the app again
 (the exit trap). The way back is:
 
 ```sh
@@ -56,6 +59,47 @@ psql -d postgres \
   -c 'ALTER DATABASE clx_prev RENAME TO clx'
 systemctl --user start catchlogx.service
 ```
+
+## Dev admin accounts (#239)
+
+The restored `User` table holds production users only, so without this step the
+students have no login on dev. The accounts live in a file **outside the repo**
+(the repo is public, the file holds password hashes):
+
+```
+~/.config/catchlogx-dev-restore/dev-admins.tsv   # owner catchlogx, chmod 600
+```
+
+One account per line, **four tab-separated columns, all required**; lines
+starting with `#` are comments:
+
+```
+# username	email	name	bcrypt-hash
+jakob	jakob@example.org	Jakob Cezawa	$2b$10$...
+```
+
+- Upsert on `username`: role `ADMIN`, `isActive = true`, `isFirstLogin = true`.
+  The first login after **every** re-seed therefore asks for a new password; the
+  hash in the file is the initial password.
+- A production user with the same username is overwritten on dev (only on dev).
+- A production user with the same **e-mail** aborts the run (unique key) —
+  `clx_prev` stays, the app is started again on the old database. Use a
+  different address in the file.
+- Use real addresses: the dev mail path works, so the password reset is usable.
+- Mode other than 600/400, a malformed line or a hash that is not bcrypt
+  aborts the run before the app is started.
+- Override the path with `DEV_ADMINS_FILE=...` (e.g. for a dry test).
+
+Create a hash (in a repo checkout, password read without echo and not left in
+the shell history):
+
+```sh
+read -rs pw && node -e 'require("bcrypt").hash(process.argv[1],10).then(console.log)' "$pw"; unset pw
+```
+
+Each student sends only username, e-mail, name and the **hash**, never the
+password. After changing the file, the accounts appear with the next restore
+run (`--force` to apply the current archive again).
 
 ## Prerequisites
 

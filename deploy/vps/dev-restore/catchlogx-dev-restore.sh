@@ -27,6 +27,7 @@ STATE_FILE="$STATE_DIR/last-restored"
 ENV_FILE="${ENV_FILE:-$HOME/repos/georgernstgraf/CatchLogX/.env}"
 RELEASE_DIR="${RELEASE_DIR:-$HOME/current}"
 PRISMA="${PRISMA:-$HOME/tools/prisma-cli/node_modules/.bin/prisma}"
+DEV_ADMINS_FILE="${DEV_ADMINS_FILE:-$HOME/.config/catchlogx-dev-restore/dev-admins.tsv}"
 DB="clx"
 DB_PREV="clx_prev"
 APP_URL="http://127.0.0.1:40873/"
@@ -204,6 +205,57 @@ BEGIN
   END IF;
 END
 \$\$;"
+
+# ---- dev admin accounts for the diploma team (#239) -------------------------
+# The restored `User` table holds production users only, so the students would
+# have no login on dev. Their accounts come from a file OUTSIDE the repo (no
+# hashes in this public repo), one account per line, tab-separated:
+#
+#   username<TAB>email<TAB>name<TAB>bcrypt-hash
+#
+# All four columns are required (consecutive tabs collapse under IFS), lines
+# starting with `#` are comments.
+# Upsert on `username`: role ADMIN, active, and `isFirstLogin = true`, so the
+# first login after every re-seed forces a new password. A missing file skips
+# the step; a malformed one aborts the run (clx_prev stays, see cleanup).
+if [ ! -e "$DEV_ADMINS_FILE" ]; then
+  log "keine $DEV_ADMINS_FILE - lege keine Dev-Admin-Accounts an"
+else
+  [ -f "$DEV_ADMINS_FILE" ] && [ -r "$DEV_ADMINS_FILE" ] \
+    || die "$DEV_ADMINS_FILE ist keine lesbare Datei"
+  case "$(stat -c %a "$DEV_ADMINS_FILE")" in
+    600|400) ;;
+    *) die "$DEV_ADMINS_FILE muss Modus 600 haben (enthält Passwort-Hashes)" ;;
+  esac
+  n=0
+  while IFS=$'\t' read -r a_user a_email a_name a_hash a_extra || [ -n "$a_user" ]; do
+    a_user="${a_user%$'\r'}"
+    case "$a_user" in ''|'#'*) continue ;; esac
+    a_hash="${a_hash%$'\r'}"
+    [ -z "${a_extra:-}" ] || die "$DEV_ADMINS_FILE: zu viele Spalten bei $a_user"
+    [ -n "$a_name" ] || die "$DEV_ADMINS_FILE: Name fehlt bei $a_user"
+    [[ "$a_user" =~ ^[A-Za-z0-9._-]+$ ]] || die "$DEV_ADMINS_FILE: ungültiger Username '$a_user'"
+    [[ "$a_email" =~ ^[^@[:space:]]+@[^@[:space:]]+$ ]] || die "$DEV_ADMINS_FILE: ungültige E-Mail bei $a_user"
+    [[ "$a_hash" =~ ^\$2[aby]\$[0-9]{2}\$[./A-Za-z0-9]{53}$ ]] || die "$DEV_ADMINS_FILE: kein bcrypt-Hash bei $a_user"
+    # Values travel as psql variables (:'x' quotes them) - never spliced into SQL.
+    # updatedAt/id have no DB default (Prisma sets them), so they are set here.
+    pg "$DB" -v u="$a_user" -v e="$a_email" -v nm="$a_name" -v h="$a_hash" <<'SQL' \
+      || die "Dev-Admin $a_user ließ sich nicht anlegen (E-Mail schon von einem anderen User belegt?)"
+INSERT INTO "User" (id, username, "hashedPassword", name, email, role, "isActive", "isFirstLogin", "createdAt", "updatedAt")
+VALUES ('devadmin-' || gen_random_uuid(), :'u', :'h', :'nm', :'e', 'ADMIN', true, true, now(), now())
+ON CONFLICT (username) DO UPDATE SET
+  "hashedPassword" = EXCLUDED."hashedPassword",
+  name             = EXCLUDED.name,
+  email            = EXCLUDED.email,
+  role             = 'ADMIN',
+  "isActive"       = true,
+  "isFirstLogin"   = true,
+  "updatedAt"      = now();
+SQL
+    n=$((n + 1))
+  done < "$DEV_ADMINS_FILE"
+  log "Dev-Admin-Accounts angelegt/aktualisiert: $n"
+fi
 
 # ---- start, check, drop the old copy ---------------------------------------
 log "starte catchlogx.service"
