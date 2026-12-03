@@ -65,7 +65,12 @@ Follow these without question. Do not deviate unless explicitly told.
 
 ## Client/Server Boundaries
 - Any file using React hooks, browser APIs, or event handlers needs `"use client"` directive
-- `lib/` and `services/` files are server-side only
+- `services/` files are server-side only (they all talk to the database)
+- `lib/` holds three kinds of modules (#97, decided with the supervisor 2026-11-22: keep one folder, state the rule):
+  - **server-only** — anything importing `@/lib/prisma`/`queryPrisma`, `next/server`, Node built-ins (`node:*`, `fs`) or reading secrets from `process.env` (e.g. `prisma`, `session`, `mailer`, `fileBlobs`, `errorArchive`, the auth/admin middlewares)
+  - **pure helpers** — no I/O, no secrets; safe on both sides (e.g. `csv`, `format`, `uploadReport`, `importFileName`, `admin-policy`, `releaseInfo`, which only reads build-time `NEXT_PUBLIC_*` values)
+  - **browser helpers** — `fetch`/`window`/`document` wrappers for client components (`upload-client`, `template-files`, `fish-species-client`)
+- A `"use client"` file may import pure and browser helpers from `lib/`, **never** a server-only module — everything a client component imports ships to the browser bundle. When adding to `lib/`, check the imports above before using the module from a client component.
 - `middleware.ts` runs in Edge Runtime — do NOT import Prisma there
 
 ## Database
