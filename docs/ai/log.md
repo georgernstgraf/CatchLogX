@@ -1,5 +1,24 @@
 # Persistenz-Log
 
+## 2026-12-11 — #103 und #173 geschlossen, #230 umgesetzt (#103, #173, #230)
+
+* **Update**: `STATE.md` (drei neue Einträge, Stand 2026-12-11), `HANDOFF.md`
+  (Aufgabe 23 korrigiert, neue Aufgabe 24: Alex' Frontend-Restposten),
+  `PITFALLS.md` (react-hooks-Regel und `await`, `min-w-0`, `break-all` in
+  Tabellen, lokale Klone von vor #129), `CONVENTIONS.md` (Seitenlayout mit
+  Sidebar, 375-px-Check, Effects ohne synchrones setState, neue reine Helper),
+  `ARCHITECTURE.md` (`Sidebar`, `lib/`-Überschrift, drei neue lib-Module),
+  `HISTORY.md` (zwei überholte Einträge).
+* **Reason**: Drilldown (#103) und Lint-Altlasten (#173) erledigt und
+  geschlossen; Handy-Layout (#230) im Code fertig, Test auf einem echten Handy
+  steht aus. Zwei Abweichungen beobachtet: Armins Strang ist zugewiesen, und
+  `lib/` ist seit #97 nicht mehr server-only.
+* **Verifikation**: CI-Run zu `f5addff` grün. Lint 0 Fehler, Typecheck, 464
+  Tests. Jeder Zwischen-Commit (`640d1ff`, `2205ced`) einzeln im Worktree grün.
+  Browser bei 375 px: alle 5 Seiten exakt 375 px breit. Rauchtest gegen
+  `clx_smoke` (Demo-Seed). `okf-check` nicht verfügbar (liegt nur in
+  `~/svn/georg`).
+
 ## 2026-12-01 — #174 geschlossen (#174)
 
 * **Update**: `HANDOFF.md` (Aufgabe 21: #174 und #175 zu, TypeScript 7 bewusst

@@ -3,7 +3,7 @@ type: History Archive
 title: History
 description: Append-only-Archiv ueberholter Wissenseintraege.
 tags: [catchlogx, history-archive]
-generated: { by: opencode/knowledge-persistence, at: 2026-11-15T18:33:11Z }
+generated: { by: opencode/knowledge-persistence, at: 2026-12-11T22:34:18Z }
 status: stable
 ---
 
@@ -11,6 +11,16 @@ status: stable
 
 Append-only archive of superseded knowledge entries.
 Each entry keeps its date, title, origin file, reason, and original text.
+
+## 2026-11-15 (SUPERSEDED 2026-12-11, origin: HANDOFF.md, reason: Issues inzwischen zugewiesen/erledigt, beobachtet per gh): „Armins Themenstrang ist unbesetzt"
+- **Original** (Aufgabe 23): „Sein Themenstrang (Abfrage-UI/Visualisierung/KI: #154, #103, #97, #90, #85) ist laut `docs/Themenstellungen.md` unbesetzt und trägt `diplomarbeit` ohne Assignee."
+- **Origin**: `docs/ai/HANDOFF.md`, Aufgabe 23
+- **Reason**: Am 2026-12-11 sind #154, #90 und #85 `@evictedI` (Alex) zugewiesen, #103 ist von ihm erledigt (`640d1ff`), #97 von Dominic geschlossen.
+
+## 2026-11-15 (SUPERSEDED 2026-12-11, origin: ARCHITECTURE.md, reason: #97): `lib/` als „Server-side utilities"
+- **Original**: `lib/                    Server-side utilities`
+- **Origin**: `docs/ai/ARCHITECTURE.md`, Verzeichnisbaum
+- **Reason**: Seit #97 (`CONVENTIONS.md`, „Client/Server Boundaries") hält `lib/` server-only Module, reine Helper und Browser-Helper; neun lib-Module werden von Client-Komponenten importiert.
 
 ## 2026-11-15 (SUPERSEDED 2026-11-15, origin: HANDOFF.md, reason: #221 widerlegt): `deploy-dev.yml` feuert auch auf `master`-Pushes
 - **Original**: „Der Workflow deklariert `workflow_run.branches: [dev]`, aber Run 43716280746 hat `event: workflow_run`, `head_branch: master`, `head_sha: 788be5b` und die Dev-Instanz neu deployt; dasselbe bei `9eefb21`. … Folge: jeder `master`-Merge restartet `catchlogx.service` auf `claw` und zieht `migrate deploy` gegen die Dev-DB."

@@ -177,7 +177,27 @@ Aufräumen bei Bedarf:
 - **#85:** unklar, was genau gebraucht wird — Rückfrage an Lena/Georg (nur die
   Excel-Datei ist angehängt; Vorlagen werden im Admin unter „Template Files"
   hochgeladen — evtl. reicht das schon?).
-- Issues #103, #173, #230 kommentieren und schließen (nach Rücksprache).
+- **#230 schließen**, sobald ich die Dev-Instanz `catchlogx.graf.priv.at` auf
+  meinem eigenen Handy durchprobiert habe (Menü, alle Seiten, Admin-Tabelle
+  seitlich wischen).
+
+### Issues und Wissensbasis
+
+- **#103 geschlossen**, **#173 geschlossen**, jeweils mit Abschlussbericht
+  (Ursache, Umsetzung, abgehakte Akzeptanzkriterien). CI zu `f5addff` war grün.
+- **#230 kommentiert, bleibt offen**: Ich habe nur die Handy-Ansicht im Browser
+  getestet, Georg wollte ausdrücklich einen Test auf dem Handy.
+- **Wissensbasis `docs/ai/` nachgezogen** (Skill `knowledge-persistence`):
+  STATE (drei Einträge), HANDOFF (Aufgabe 24 mit meinen Restposten), PITFALLS
+  (vier neue Fallstricke), CONVENTIONS (Seitenlayout, Effects ohne synchrones
+  setState), ARCHITECTURE (neue lib-Module), log.md.
+- Dabei zwei veraltete Stellen gefunden und korrigiert (alte Fassung in
+  `HISTORY.md`): Armins Strang galt noch als „unbesetzt", obwohl die Issues mir
+  zugewiesen sind, und `lib/` stand noch als „Server-side utilities" drin.
+
+**Gelernt:** Die Wissensbasis ist der Kontext für die nächste KI-Session (und
+für meine Kollegen). Was dort nicht steht, muss die nächste Session neu
+herausfinden.
 
 ### Commits
 

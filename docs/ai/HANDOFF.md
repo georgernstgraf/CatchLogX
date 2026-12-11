@@ -3,7 +3,7 @@ type: Handoff
 title: Handoff
 description: Offene Aufgaben fuer die naechste Session.
 tags: [catchlogx, handoff]
-generated: { by: opencode/knowledge-persistence, at: 2026-11-30T09:45:35Z }
+generated: { by: opencode/knowledge-persistence, at: 2026-12-11T22:34:18Z }
 status: stable
 ---
 
@@ -619,9 +619,23 @@ Superuser-Slots.
 23. [ ] **Repo-Zugänge nach Armins Ausscheiden** (2026-11-15, #226): `@Zdroba-Fisteag`
     ist noch **Collaborator** auf `georgernstgraf/CatchLogX`, obwohl er aus dem Projekt
     ausgeschieden ist und keinen Commit beigetragen hat. Entziehen oder bewusst behalten —
-    Entscheidung offen. Sein Themenstrang (Abfrage-UI/Visualisierung/KI: #154, #103, #97,
-    #90, #85) ist laut `docs/Themenstellungen.md` unbesetzt und trägt `diplomarbeit`
-    ohne Assignee.
+    Entscheidung offen. Sein Themenstrang (Abfrage-UI/Visualisierung/KI) ist **nicht mehr
+    unbesetzt** (beobachtet 2026-12-11 per `gh issue list --assignee evictedI`): #154,
+    #90 und #85 sind Alex (`@evictedI`) zugewiesen, #103 ist erledigt, #97 hat Dominic
+    erledigt. `docs/Themenstellungen.md` (Snapshot 2026-11-19) führt den Strang noch als
+    unbesetzt und #173 unter Jakob. Das ist ein Snapshot, die Wahrheit steht in den
+    Issues; beim nächsten Triage-Update nachziehen.
+
+24. [ ] **Alex (`@evictedI`): Frontend-Restposten (2026-12-11)**
+    - **#230:** im Code erledigt (`be11720`), im Browser bei 375 px geprüft. Offen ist der
+      von Georg erbetene Test auf einem echten Handy gegen `catchlogx.graf.priv.at`.
+      Danach schließen.
+    - **#154 (FAQ):** Der erste Eintrag (camelCase-Quoting, Postgres-Fehler `42703`) ist
+      unabhängig umsetzbar. Mit Georg klären: `/faq`-Seite oder Sidebar-Abschnitt, und ob
+      auf den Spaltenkatalog #232 gewartet wird (Kommentar 2026-11-19 im Issue).
+    - **#90:** trägt `needs-clarification`, also nicht bauen, erst mit der BOKU klären.
+    - **#85:** Body leer, nur Lenas Datei `04_Fisch_GewichtLänge_MERI.xlsx` angehängt.
+      Klären, ob ein Upload unter Admin → „Template Files" schon genügt.
 
 Kontext: Das Epic #125 bleibt offen, solange `CatchLogX-Data#2` offen ist. Vom
 Produktions-Upgrade-Pfad #137–#153 sind #138–#143 und #150/#152 erledigt; offen

@@ -3,7 +3,7 @@ type: Conventions
 title: Conventions
 description: Coding-Muster, Namensregeln und Stilvereinbarungen.
 tags: [catchlogx, conventions]
-generated: { by: opencode/knowledge-persistence, at: 2026-11-14T20:13:37Z }
+generated: { by: opencode/knowledge-persistence, at: 2026-12-11T22:34:18Z }
 status: stable
 ---
 
@@ -58,6 +58,9 @@ Follow these without question. Do not deviate unless explicitly told.
 - Brand color `#357174` (teal/green) — hardcoded in components, not a CSS variable
 - Dark mode via `ThemeProvider` + Tailwind `dark:` classes
 - `globals.css` contains `@import "tailwindcss";` and dark mode CSS variables
+- Page layout with sidebar (#230): outer `flex min-h-screen flex-col md:flex-row`, then `<Sidebar />`, then the content column `flex-1 min-w-0` (`p-4 md:p-8`). `Sidebar` renders a top bar + drawer below `md` and the `w-48` column from `md` up; navigation links come from `lib/navigation.ts` (`visibleNavLinks(role)`), never a second list
+- Wide tables sit in an `overflow-x-auto` wrapper; check new pages at 375 px width (`document.documentElement.scrollWidth` must equal the viewport)
+- Effects never set state synchronously (`react-hooks/set-state-in-effect` is an error since #173): derive initial state at render (lazy `useState` initializer), read external stores with `useSyncExternalStore`, set fetched data in a promise callback
 
 ## Imports
 - `@/*` alias resolves to project root (configured in tsconfig.json)
@@ -68,7 +71,7 @@ Follow these without question. Do not deviate unless explicitly told.
 - `services/` files are server-side only (they all talk to the database)
 - `lib/` holds three kinds of modules (#97, decided with the supervisor 2026-11-22: keep one folder, state the rule):
   - **server-only** — anything importing `@/lib/prisma`/`queryPrisma`, `next/server`, Node built-ins (`node:*`, `fs`) or reading secrets from `process.env` (e.g. `prisma`, `session`, `mailer`, `fileBlobs`, `errorArchive`, the auth/admin middlewares)
-  - **pure helpers** — no I/O, no secrets; safe on both sides (e.g. `csv`, `format`, `uploadReport`, `importFileName`, `admin-policy`, `releaseInfo`, which only reads build-time `NEXT_PUBLIC_*` values)
+  - **pure helpers** — no I/O, no secrets; safe on both sides (e.g. `csv`, `format`, `uploadReport`, `importFileName`, `admin-policy`, `sqlPresets`, `theme`, `navigation`, `releaseInfo`, which only reads build-time `NEXT_PUBLIC_*` values)
   - **browser helpers** — `fetch`/`window`/`document` wrappers for client components (`upload-client`, `template-files`, `fish-species-client`)
 - A `"use client"` file may import pure and browser helpers from `lib/`, **never** a server-only module — everything a client component imports ships to the browser bundle. When adding to `lib/`, check the imports above before using the module from a client component.
 - `middleware.ts` runs in Edge Runtime — do NOT import Prisma there
