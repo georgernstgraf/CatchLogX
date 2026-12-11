@@ -373,9 +373,9 @@ const AdminPageComponent = () => {
   };
 
   return (
-    <div className="flex min-h-screen">
+    <div className="flex min-h-screen flex-col md:flex-row">
       <Sidebar />
-      <div className="flex-1 p-8 bg-gray-50 dark:bg-gray-900">
+      <div className="flex-1 min-w-0 p-4 md:p-8 bg-gray-50 dark:bg-gray-900">
         <div className="max-w-7xl mx-auto">
           <div className="flex items-center justify-between mb-8">
             <h1 className="text-3xl font-bold text-gray-800 dark:text-gray-100">
@@ -384,10 +384,10 @@ const AdminPageComponent = () => {
             <DarkModeToggle variant="page" />
           </div>
 
-          <div className="flex space-x-4 mb-6 border-b border-gray-200 dark:border-gray-700">
+          <div className="flex gap-1 md:gap-4 mb-6 overflow-x-auto border-b border-gray-200 dark:border-gray-700">
             <button
               onClick={() => setActiveTab("imports")}
-              className={`flex items-center px-4 py-2 border-b-2 transition-colors ${
+              className={`flex shrink-0 items-center whitespace-nowrap px-3 md:px-4 py-2 border-b-2 transition-colors ${
                 activeTab === "imports"
                   ? "border-[#357174] text-[#357174]"
                   : "border-transparent text-gray-600 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200"
@@ -398,7 +398,7 @@ const AdminPageComponent = () => {
             </button>
             <button
               onClick={() => setActiveTab("users")}
-              className={`flex items-center px-4 py-2 border-b-2 transition-colors ${
+              className={`flex shrink-0 items-center whitespace-nowrap px-3 md:px-4 py-2 border-b-2 transition-colors ${
                 activeTab === "users"
                   ? "border-[#357174] text-[#357174]"
                   : "border-transparent text-gray-600 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200"
@@ -409,7 +409,7 @@ const AdminPageComponent = () => {
             </button>
             <button
               onClick={() => setActiveTab("template-files")}
-              className={`flex items-center px-4 py-2 border-b-2 transition-colors ${
+              className={`flex shrink-0 items-center whitespace-nowrap px-3 md:px-4 py-2 border-b-2 transition-colors ${
                 activeTab === "template-files"
                   ? "border-[#357174] text-[#357174]"
                   : "border-transparent text-gray-600 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200"
@@ -420,7 +420,7 @@ const AdminPageComponent = () => {
             </button>
             <button
               onClick={() => setActiveTab("fish-species")}
-              className={`flex items-center px-4 py-2 border-b-2 transition-colors ${
+              className={`flex shrink-0 items-center whitespace-nowrap px-3 md:px-4 py-2 border-b-2 transition-colors ${
                 activeTab === "fish-species"
                   ? "border-[#357174] text-[#357174]"
                   : "border-transparent text-gray-600 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200"
@@ -432,7 +432,7 @@ const AdminPageComponent = () => {
           </div>
 
           {/* Tab Content */}
-          <div className="bg-white dark:bg-gray-800 rounded-lg shadow-md p-6">
+          <div className="bg-white dark:bg-gray-800 rounded-lg shadow-md p-4 md:p-6">
             {activeTab === "imports" && (
               <div>
                 <h2 className="text-2xl font-semibold text-gray-800 dark:text-gray-100 mb-4">
@@ -497,7 +497,7 @@ const AdminPageComponent = () => {
                               key={item.id}
                               className="hover:bg-gray-50 dark:hover:bg-gray-700"
                             >
-                              <td className="px-6 py-4 text-sm font-medium text-gray-900 dark:text-gray-100 break-all">
+                              <td className="min-w-48 px-6 py-4 text-sm font-medium text-gray-900 dark:text-gray-100 break-all">
                                 {item.fileName}
                               </td>
                               <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">

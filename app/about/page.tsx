@@ -126,9 +126,9 @@ function AboutPageContent() {
   );
 
   return (
-    <div className="flex min-h-screen bg-gray-50 dark:bg-gray-900">
+    <div className="flex min-h-screen flex-col md:flex-row bg-gray-50 dark:bg-gray-900">
       <Sidebar />
-      <div className="flex-1 p-6 md:p-8 bg-gray-50 dark:bg-gray-900">
+      <div className="flex-1 min-w-0 p-4 md:p-8 bg-gray-50 dark:bg-gray-900">
         <div className="max-w-6xl mx-auto">
           <div className="flex items-center justify-between mb-8">
             <div>
@@ -158,7 +158,7 @@ function AboutPageContent() {
                 href="https://github.com/georgernstgraf/CatchLogX"
                 target="_blank"
                 rel="noreferrer"
-                className="ml-1 font-semibold text-[#357174] hover:text-[#2a5a5d]"
+                className="ml-1 font-semibold break-all text-[#357174] hover:text-[#2a5a5d]"
               >
                 https://github.com/georgernstgraf/CatchLogX
               </a>

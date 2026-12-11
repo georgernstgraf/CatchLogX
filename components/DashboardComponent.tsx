@@ -4,7 +4,7 @@ import SqlQueryComponent from "./SqlQueryComponent";
 
 const DashboardComponent = () => {
   return (
-    <div className="flex min-h-screen">
+    <div className="flex min-h-screen flex-col md:flex-row">
       <Sidebar />
       <SqlQueryComponent />
     </div>

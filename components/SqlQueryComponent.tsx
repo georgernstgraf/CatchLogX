@@ -411,7 +411,7 @@ const SqlQueryUIDesign: React.FC = () => {
     });
 
   return (
-    <div className="flex-1 bg-[#f5f8fa] dark:bg-gray-900">
+    <div className="flex-1 min-w-0 bg-[#f5f8fa] dark:bg-gray-900">
       <div className="max-w-6xl mx-auto px-6 py-8">
         <div className="flex items-center justify-between mb-6">
           <h1 className="text-2xl font-semibold text-gray-800 dark:text-gray-100">
@@ -603,7 +603,7 @@ const SqlQueryUIDesign: React.FC = () => {
         </section>
 
         <section className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl shadow-sm mb-6">
-          <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200 dark:border-gray-700">
+          <div className="flex flex-wrap items-center justify-between gap-3 px-4 md:px-6 py-4 border-b border-gray-200 dark:border-gray-700">
             <h2 className="text-sm font-medium text-gray-700 dark:text-gray-300">
               SQL Query
             </h2>

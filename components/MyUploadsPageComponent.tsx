@@ -227,9 +227,9 @@ const MyUploadsPageComponent = () => {
   };
 
   return (
-    <div className="flex min-h-screen bg-gray-50 dark:bg-gray-900">
+    <div className="flex min-h-screen flex-col md:flex-row bg-gray-50 dark:bg-gray-900">
       <Sidebar />
-      <div className="flex-1 p-6 md:p-8 bg-gray-50 dark:bg-gray-900">
+      <div className="flex-1 min-w-0 p-4 md:p-8 bg-gray-50 dark:bg-gray-900">
         <div className="max-w-7xl mx-auto">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between mb-8">
             <div>
@@ -299,7 +299,7 @@ const MyUploadsPageComponent = () => {
                           key={item.id}
                           className="hover:bg-gray-50 dark:hover:bg-gray-700"
                         >
-                          <td className="px-6 py-4 text-sm font-medium text-gray-900 dark:text-gray-100 break-all">
+                          <td className="min-w-48 px-6 py-4 text-sm font-medium text-gray-900 dark:text-gray-100 break-all">
                             {item.fileName}
                           </td>
                           <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">

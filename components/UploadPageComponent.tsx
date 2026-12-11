@@ -307,9 +307,9 @@ const UploadPageComponent = () => {
   const importedRows = imports.reduce((sum, file) => sum + file.rowCount, 0);
 
   return (
-    <div className="flex flex-row min-h-screen bg-gray-50 dark:bg-gray-900">
+    <div className="flex min-h-screen flex-col md:flex-row bg-gray-50 dark:bg-gray-900">
       <Sidebar />
-      <div className="flex-1 min-h-screen bg-gray-50 dark:bg-gray-900 p-6 flex flex-row justify-center relative">
+      <div className="flex-1 min-w-0 min-h-screen bg-gray-50 dark:bg-gray-900 p-4 md:p-6 flex flex-row justify-center relative">
         <div className="absolute top-6 right-6">
           <DarkModeToggle variant="page" />
         </div>
