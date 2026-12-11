@@ -4,21 +4,17 @@ import React, { useState, useEffect, useCallback } from "react";
 import dynamic from "next/dynamic";
 import DarkModeToggle from "./DarkModeToggle";
 import { escapeCsv } from "@/lib/csv";
+import {
+  SAMPLING_DRILLDOWN_COLUMN,
+  buildSamplingDetailQuery,
+  fillParameter,
+  presetQueries,
+} from "@/lib/sqlPresets";
 
 interface Location {
   lat: number;
   lon: number;
   label: string;
-}
-
-interface PresetQuery {
-  id: string;
-  label: string;
-  description: string;
-  query: string;
-  hasParameter?: boolean;
-  parameterLabel?: string;
-  parameterPlaceholder?: string;
 }
 
 interface SavedQuery {
@@ -28,146 +24,6 @@ interface SavedQuery {
   createdAt: string;
   updatedAt: string;
 }
-
-// Preset queries
-const presetQueries: PresetQuery[] = [
-  {
-    id: "custom",
-    label: "Custom Query",
-    description: "Write your own SQL query",
-    query: "SELECT * FROM fish_species;",
-  },
-  {
-    id: "species_rivers",
-    label: "Species by River/Sampling Site",
-    description:
-      "Shows which fish species occur in which rivers/sampling sites",
-    query: `SELECT DISTINCT
-  fs."speciesName" AS "Fish Species",
-  fs."germanName" AS "German Name",
-  rs."riverName" AS "River",
-  rs."siteName" AS "Sampling Site",
-  rs."siteCode" AS "Site Code"
-FROM fish_catches fc
-JOIN fish_species fs ON fc."speciesId" = fs.id
-JOIN samplings s ON fc."samplingId" = s.id
-JOIN river_sites rs ON s."siteId" = rs.id
-ORDER BY rs."riverName", fs."speciesName";`,
-  },
-  {
-    id: "species_by_site",
-    label: "Species at River/Sampling Site",
-    description:
-      "Lists all species that occur at a specific river or sampling site",
-    query: `SELECT DISTINCT
-  fs."speciesName" AS "Fish Species",
-  fs."germanName" AS "German Name",
-  fs."family" AS "Family",
-  COUNT(fc.id) AS "Catch Count"
-FROM fish_catches fc
-JOIN fish_species fs ON fc."speciesId" = fs.id
-JOIN samplings s ON fc."samplingId" = s.id
-JOIN river_sites rs ON s."siteId" = rs.id
-WHERE rs."riverName" ILIKE '%{{PARAMETER}}%' OR rs."siteName" ILIKE '%{{PARAMETER}}%'
-GROUP BY fs.id, fs."speciesName", fs."germanName", fs."family"
-ORDER BY "Catch Count" DESC;`,
-    hasParameter: true,
-    parameterLabel: "River or Site Name",
-    parameterPlaceholder: "e.g. Danube, Mur, ...",
-  },
-  {
-    id: "samplings_by_river",
-    label: "Sampling Events by River",
-    description:
-      "Lists all sampling events for a river with coordinates, elevation, and date",
-    query: `SELECT
-  s.id AS "Sampling ID",
-  rs."riverName" AS "River",
-  rs."siteName" AS "Sampling Site",
-  rs."siteCode" AS "Site Code",
-  rs.latitude AS "latitude",
-  rs.longitude AS "longitude",
-  s."catchDate" AS "Date",
-  s.year AS "Year",
-  s.method AS "Method",
-  s."dataProvider" AS "Data Source",
-  s.project AS "Project"
-FROM samplings s
-JOIN river_sites rs ON s."siteId" = rs.id
-WHERE rs."riverName" ILIKE '%{{PARAMETER}}%'
-ORDER BY s."catchDate" DESC NULLS LAST, s.year DESC;`,
-    hasParameter: true,
-    parameterLabel: "River Name",
-    parameterPlaceholder: "e.g. Danube, Mur, ...",
-  },
-  {
-    id: "catches_by_sampling",
-    label: "Catches for a Sampling Event",
-    description:
-      "Shows all caught species with count and length for a specific sampling event",
-    query: `SELECT
-  fs."speciesName" AS "Fish Species",
-  fs."germanName" AS "German Name",
-  COUNT(fc.id) AS "Count",
-  ROUND(AVG(fc."lengthMm")::numeric, 1) AS "Avg Length (mm)",
-  MIN(fc."lengthMm") AS "Min Length (mm)",
-  MAX(fc."lengthMm") AS "Max Length (mm)",
-  ROUND(AVG(fc."totalWeightGr")::numeric, 1) AS "Avg Weight (g)"
-FROM fish_catches fc
-JOIN fish_species fs ON fc."speciesId" = fs.id
-WHERE fc."samplingId" = {{PARAMETER}}
-GROUP BY fs.id, fs."speciesName", fs."germanName"
-ORDER BY "Count" DESC;`,
-    hasParameter: true,
-    parameterLabel: "Sampling ID",
-    parameterPlaceholder: "e.g. 1, 2, 3, ...",
-  },
-  {
-    id: "all_samplings",
-    label: "All Sampling Events (with Coordinates)",
-    description: "Overview of all sampling events with location information",
-    query: `SELECT
-  s.id AS "Sampling ID",
-  rs."riverName" AS "River",
-  rs."siteName" AS "Sampling Site",
-  rs.latitude AS "latitude",
-  rs.longitude AS "longitude",
-  s."catchDate" AS "Date",
-  s.year AS "Year",
-  COUNT(fc.id) AS "Catch Count"
-FROM samplings s
-JOIN river_sites rs ON s."siteId" = rs.id
-LEFT JOIN fish_catches fc ON fc."samplingId" = s.id
-GROUP BY s.id, rs."riverName", rs."siteName", rs.latitude, rs.longitude, s."catchDate", s.year
-ORDER BY s.year DESC, s."catchDate" DESC NULLS LAST;`,
-  },
-  {
-    id: "fish_by_pit",
-    label: "Catches of a PIT number",
-    description: "All catches of a fish with a specific PIT-Tag-Number",
-    query: `SELECT
-  fc.id AS "Catch ID",
-  fc."pitDec" AS "PIT DEC",
-  fc."pitHex" AS "PIT HEX",
-  fc."recapture" AS "Recapture",
-  fs."speciesName" AS "Species",
-  fs."germanName" AS "German Name",
-  s."catchDate" AS "Date",
-  rs."riverName" AS "River",
-  rs."siteName" AS "Location",
-  fc."lengthMm" AS "Length (mm)",
-  fc."totalWeightGr" AS "Mass (g)"
-FROM fish_catches fc
-JOIN fish_species fs ON fc."speciesId" = fs.id
-JOIN samplings s ON fc."samplingId" = s.id
-JOIN river_sites rs ON s."siteId" = rs.id
-WHERE fc."pitDec" = '{{PARAMETER}}'
-ORDER BY s."catchDate" DESC;`,
-    hasParameter: true,
-    parameterLabel: "PIT DEC Number",
-    parameterPlaceholder: "z.B. 3D9F.123456789",
-  },
-];
 
 // Dynamically import MapContainer to avoid SSR issues with Leaflet
 const MapComponent = dynamic<{ locations: Location[] }>(
@@ -376,7 +232,7 @@ const SqlQueryUIDesign: React.FC = () => {
 
   const getExecutableQuery = useCallback(() => {
     if (currentPreset?.hasParameter && parameter) {
-      return query.replace(/\{\{PARAMETER\}\}/g, parameter);
+      return fillParameter(query, parameter);
     }
     return query;
   }, [currentPreset, parameter, query]);
@@ -393,21 +249,9 @@ const SqlQueryUIDesign: React.FC = () => {
     setSelectedSamplingId(samplingId);
     setIsLoadingDetails(true);
 
-    const detailQuery = `SELECT
-  fs."speciesName" AS "Fish Species",
-  fs."germanName" AS "German Name",
-  COUNT(fc.id) AS "Count",
-  ROUND(AVG(fc."lengthMm")::numeric, 1) AS "Avg Length (mm)",
-  MIN(fc."lengthMm") AS "Min Length (mm)",
-  MAX(fc."lengthMm") AS "Max Length (mm)",
-  ROUND(AVG(fc."totalWeightGr")::numeric, 1) AS "Ø Mass (g)"
-FROM fish_catches fc
-JOIN fish_species fs ON fc."speciesId" = fs.id
-WHERE fc."samplingId" = ${samplingId}
-GROUP BY fs.id, fs."speciesName", fs."germanName"
-ORDER BY "Count" DESC;`;
-
     try {
+      // Throws for a non-integer id (e.g. an empty cell) → caught below.
+      const detailQuery = buildSamplingDetailQuery(samplingId);
       const response = await fetch("/api/query/", {
         method: "POST",
         headers: {
@@ -1057,12 +901,12 @@ ORDER BY "Count" DESC;`;
                 <ResultsTable
                   rows={results}
                   onRowClick={handleSamplingClick}
-                  clickableColumn="Fishing-ID"
+                  clickableColumn={SAMPLING_DRILLDOWN_COLUMN}
                   selectedId={selectedSamplingId}
                 />
                 <div className="mt-3 text-xs text-gray-500 dark:text-gray-400">
                   {results.length} Zeilen
-                  {results.some((r) => "Fishing-ID" in r) && (
+                  {results.some((r) => SAMPLING_DRILLDOWN_COLUMN in r) && (
                     <span className="ml-2 text-teal-600 dark:text-teal-400">
                       (Click on a row to see the details.)
                     </span>
