@@ -54,6 +54,29 @@ function formatDate(dateString: string): string {
   return new Intl.DateTimeFormat("de-AT", { dateStyle: "medium" }).format(date);
 }
 
+type AdminData = {
+  users: User[];
+  imports: ImportItem[];
+  minActiveAdmins?: number;
+};
+
+/** Users and imports for the dashboard, or null when the request failed. */
+async function loadAdminData(): Promise<AdminData | null> {
+  try {
+    const response = await fetch("/api/admin/fetch-all/", {
+      method: "GET",
+      headers: {
+        "Content-Type": "application/json",
+      },
+    });
+    const data = await response.json();
+    return response.ok ? data : null;
+  } catch (error) {
+    console.error("Error fetching admin data:", error);
+    return null;
+  }
+}
+
 const AdminPageComponent = () => {
 
   const [activeTab, setActiveTab] = useState("imports");
@@ -91,30 +114,29 @@ const AdminPageComponent = () => {
     password: "",
   });
 
-  const fetchUsersAndImports = useCallback(async () => {
-    try {
-      const response = await fetch("/api/admin/fetch-all/", {
-        method: "GET",
-        headers: {
-          "Content-Type": "application/json",
-        },
-      });
-      const data = await response.json();
-      if (response.ok) {
-        setUsers(data.users);
-        if (typeof data.minActiveAdmins === "number") {
-          setMinActiveAdmins(data.minActiveAdmins);
-        }
-        setImports(data.imports);
-      }
-    } catch (error) {
-      console.error("Error fetching admin data:", error);
+  const applyAdminData = useCallback((data: AdminData | null) => {
+    if (!data) return;
+    setUsers(data.users);
+    if (typeof data.minActiveAdmins === "number") {
+      setMinActiveAdmins(data.minActiveAdmins);
     }
+    setImports(data.imports);
   }, []);
 
+  const fetchUsersAndImports = useCallback(async () => {
+    applyAdminData(await loadAdminData());
+  }, [applyAdminData]);
+
+  // Initial load: state is only set in the promise callback (#173).
   useEffect(() => {
-    fetchUsersAndImports();
-  }, [fetchUsersAndImports]);
+    let cancelled = false;
+    loadAdminData().then((data) => {
+      if (!cancelled) applyAdminData(data);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [applyAdminData]);
 
   const filteredImports = useMemo(() => {
     const search = importSearch.trim().toLowerCase();

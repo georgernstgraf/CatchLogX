@@ -41,4 +41,33 @@ describe("eslint.config.mjs", () => {
       ]),
     );
   }, 60_000);
+
+  // #173: the react-hooks v6 rules were downgraded to "warn" while 8 call
+  // sites still broke them. They are fixed, so the rules must fail the gate
+  // again instead of scrolling past as warnings.
+  it("reports the react-hooks v6 rules as errors", async () => {
+    const HOOKS_PROBE = `
+import { useEffect, useState } from "react";
+export function HooksProbe() {
+  const [value, setValue] = useState(0);
+  useEffect(() => {
+    setValue(1);
+  }, []);
+  useEffect(() => {
+    run();
+  }, []);
+  const run = () => setValue(2);
+  return <span>{value}</span>;
+}
+`;
+    const eslint = new ESLint({ cwd: process.cwd() });
+    const [result] = await eslint.lintText(HOOKS_PROBE, {
+      filePath: "components/hooks-probe.tsx",
+    });
+
+    const severityOf = (ruleId: string) =>
+      result.messages.find((m) => m.ruleId === ruleId)?.severity;
+    expect(severityOf("react-hooks/set-state-in-effect")).toBe(2);
+    expect(severityOf("react-hooks/immutability")).toBe(2);
+  }, 60_000);
 });

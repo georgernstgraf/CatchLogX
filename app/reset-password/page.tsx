@@ -15,6 +15,13 @@ interface Toast {
   type: ToastType;
 }
 
+// id 0 never collides with addToast, whose ids start at 1.
+const MISSING_TOKEN_TOAST: Toast = {
+  id: 0,
+  message: "Invalid password reset link.",
+  type: "error",
+};
+
 function ToastContainer({ toasts }: { toasts: Toast[] }) {
   const base =
     "flex items-center gap-3 px-5 py-4 rounded-lg shadow-lg text-white text-base font-medium transition-all duration-300 pointer-events-auto";
@@ -81,13 +88,22 @@ function ResetPasswordPageContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
 
-  const [pageState, setPageState] = useState<PageState>("loading");
+  // A link without token is invalid from the first render on: derive that
+  // state here instead of setting it in the effect (#173).
+  const urlToken = searchParams.get("token");
+  const [pageState, setPageState] = useState<PageState>(
+    urlToken ? "loading" : "invalid",
+  );
   const [username, setUsername] = useState("");
   const [validToken, setValidToken] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [newPasswordConfirm, setNewPasswordConfirm] = useState("");
-  const [invalidReason, setInvalidReason] = useState("");
-  const [toasts, setToasts] = useState<Toast[]>([]);
+  const [invalidReason, setInvalidReason] = useState(
+    urlToken ? "" : "No token found in the URL.",
+  );
+  const [toasts, setToasts] = useState<Toast[]>(() =>
+    urlToken ? [] : [MISSING_TOKEN_TOAST],
+  );
   const [toastCounter, setToastCounter] = useState(0);
 
   const addToast = (message: string, type: ToastType, duration = 4000) => {
@@ -100,13 +116,16 @@ function ResetPasswordPageContent() {
   };
 
   useEffect(() => {
-    const token = searchParams.get("token");
+    const token = urlToken;
 
     if (!token) {
-      setInvalidReason("No token found in the URL.");
-      setPageState("invalid");
-      addToast("Invalid password reset link.", "error");
-      return;
+      // The missing-token toast is initial state; only its timeout lives here.
+      const timer = setTimeout(() => {
+        setToasts((prev) =>
+          prev.filter((t) => t.id !== MISSING_TOKEN_TOAST.id),
+        );
+      }, 4000);
+      return () => clearTimeout(timer);
     }
 
     (async () => {

@@ -14,34 +14,28 @@ const LoginForm = () => {
   const [isLoading, setIsLoading] = React.useState(false);
   const router = useRouter();
   const { login } = useAuth();
-  const [user, setUser] = React.useState(null);
-
+  // Already signed in? Then skip the form. The check lives inside the effect,
+  // so nothing is used before it is declared (react-hooks/immutability, #173).
   useEffect(() => {
-    checkSession();
-  }, []);
+    let cancelled = false;
+    (async () => {
+      try {
+        // Verify session with database
+        const response = await fetch("/api/auth/session");
+        if (!response.ok) return;
 
-  const checkSession = async () => {
-    try {
-      // Verify session with database
-      const response = await fetch("/api/auth/session");
-
-      if (response.ok) {
         const data = await response.json();
-
-        if (data.authenticated) {
-          setUser({
-            id: data.user.id,
-            username: data.user.username,
-          });
+        if (!cancelled && data.authenticated) {
           router.replace("/");
         }
+      } catch (error) {
+        console.error("Session check failed:", error);
       }
-    } catch (error) {
-      console.error("Session check failed:", error);
-    } finally {
-      setIsLoading(false);
-    }
-  };
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [router]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();

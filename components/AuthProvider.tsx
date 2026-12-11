@@ -28,26 +28,26 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+/** The signed-in user according to the server session, or null. */
+async function fetchSessionUser(): Promise<User | null> {
+  try {
+    const response = await fetch("/api/auth/session");
+    const data = await response.json();
+    return data.authenticated && data.user ? data.user : null;
+  } catch (error) {
+    console.error("Auth check failed:", error);
+    return null;
+  }
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
   const checkAuth = async () => {
-    try {
-      const response = await fetch("/api/auth/session");
-      const data = await response.json();
-
-      if (data.authenticated && data.user) {
-        setUser(data.user);
-      } else {
-        setUser(null);
-      }
-    } catch (error) {
-      console.error("Auth check failed:", error);
-      setUser(null);
-    } finally {
-      setIsLoading(false);
-    }
+    const sessionUser = await fetchSessionUser();
+    setUser(sessionUser);
+    setIsLoading(false);
   };
 
   const login = async (username: string, password: string) => {
@@ -97,8 +97,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }, 200);
   };
 
+  // Initial session check: state is only set in the promise callback, never
+  // synchronously in the effect body (react-hooks/set-state-in-effect, #173).
   useEffect(() => {
-    checkAuth();
+    let cancelled = false;
+    fetchSessionUser().then((sessionUser) => {
+      if (cancelled) return;
+      setUser(sessionUser);
+      setIsLoading(false);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const value = {

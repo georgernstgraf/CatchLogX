@@ -25,6 +25,19 @@ interface SavedQuery {
   updatedAt: string;
 }
 
+/** The user's saved queries, or null when they could not be loaded. */
+async function loadSavedQueries(): Promise<SavedQuery[] | null> {
+  try {
+    const res = await fetch("/api/query/save");
+    if (!res.ok) return null;
+    const data = await res.json();
+    return data.data || [];
+  } catch (err) {
+    console.error("Failed to load saved queries:", err);
+    return null;
+  }
+}
+
 // Dynamically import MapContainer to avoid SSR issues with Leaflet
 const MapComponent = dynamic<{ locations: Location[] }>(
   () => import("./MapComponent"),
@@ -83,20 +96,21 @@ const SqlQueryUIDesign: React.FC = () => {
   const [previewQuery, setPreviewQuery] = useState<SavedQuery | null>(null);
 
   const fetchSavedQueries = useCallback(async () => {
-    try {
-      const res = await fetch("/api/query/save");
-      if (res.ok) {
-        const data = await res.json();
-        setSavedQueries(data.data || []);
-      }
-    } catch (err) {
-      console.error("Failed to load saved queries:", err);
-    }
+    const list = await loadSavedQueries();
+    if (list) setSavedQueries(list);
   }, []);
 
+  // Initial load: state is only set in the promise callback, never
+  // synchronously in the effect body (react-hooks/set-state-in-effect, #173).
   useEffect(() => {
-    fetchSavedQueries();
-  }, [fetchSavedQueries]);
+    let cancelled = false;
+    loadSavedQueries().then((list) => {
+      if (!cancelled && list) setSavedQueries(list);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const handleSaveQuery = useCallback(async () => {
     const trimmed = saveQueryName.trim();
