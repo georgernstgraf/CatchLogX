@@ -1,5 +1,26 @@
 # Persistenz-Log
 
+## 2026-12-14 — #242 und #243 umgesetzt: /issue projektlokal, merge-to-master (#242, #243)
+
+* **Update**: `STATE.md` (neuer Eintrag „OpenCode-Tooling projektlokal",
+  Status-Datum auf 2026-12-14), `HANDOFF.md` (neuer Stand-Block: Merge-Backlog
+  als nächster Einsatz des neuen Skills, `npm ci`-Hinweis für diesen Host).
+* **Reason**: Die `/issue`-Pipeline (drei Agents, Skill + State-Skript,
+  Command) ist jetzt Bestandteil des Repos (#242) und läuft damit auf jedem
+  Clone inkl. Dev-VPS. Neu gebaut ist der Skill **merge-to-master** (#243),
+  der Dev→Master-Merge und den interim, dispatch-only Prod-Deploy
+  (`production-deploy.yml`) in sechs Phasen mit einer Owner-Green-Light-Runde
+  begleitet; sobald #144 die Push-Trigger zurückbringt, kollabieren die
+  Phasen 4–6.
+* **Verifikation**: State-Skript aus dem Repo-Pfad (`tmpdir`, `init` →
+  `NEW planning`, Re-Init → `RESUME planning`); merge-to-master live in der
+  Session entdeckt; Trockenlauf der Phasen 1–2 (CI grün am Dev-Head
+  `d3c3417`, Delta 49 Commits, Prod = master = `f98b9f2`, 2 Migrationen);
+  Lint 0 Fehler, Typecheck, 464 Tests grün; Pre-Push-Hook erzwang den
+  Testlauf. Stolperstelle: lokaler Klon auf TS 5.9.2 statt Lockfile-6.0.3 —
+  `npm ci` behob den falschen Typecheck-Fehler.
+* **Commits**: `cf810f1` (#242), `7ce42ad` (#243), gepusht auf `dev`.
+
 ## 2026-12-11 — #103 und #173 geschlossen, #230 umgesetzt (#103, #173, #230)
 
 * **Update**: `STATE.md` (drei neue Einträge, Stand 2026-12-11), `HANDOFF.md`

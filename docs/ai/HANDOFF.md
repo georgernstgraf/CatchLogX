@@ -3,13 +3,25 @@ type: Handoff
 title: Handoff
 description: Offene Aufgaben fuer die naechste Session.
 tags: [catchlogx, handoff]
-generated: { by: opencode/knowledge-persistence, at: 2026-12-11T22:34:18Z }
+generated: { by: opencode/knowledge-persistence, at: 2026-12-14T16:58:18Z }
 status: stable
 ---
 
 # Handoff
 
 Offene Aufgaben für die nächste Session.
+
+**Stand 2026-12-14 (OpenCode-Tooling #242/#243):** `/issue` ist jetzt
+projektlokal im Repo (Agents `.opencode/agents/issue-*.md`, Skill
+`.opencode/skills/issue-pipeline/`, Command `.opencode/commands/issue.md`) und
+läuft damit auch auf Clones ohne globales OpenCode-Config (Dev-VPS, User
+`catchlogx`). Neu gebaut: der Skill **merge-to-master** (`.opencode/skills/
+merge-to-master/`) für Dev→Master-Merge plus interim Prod-Deploy. **Nächster
+konkreter Einsatz:** `dev` liegt **49 Commits** vor `master`/Prod (Prod =
+`f98b9f2` vom 15.11., 2 Migrationen ausstehend: `remove_super_admin`,
+`import_identity`) — den Skill laufen lassen, sobald Georg freigibt. Vorher
+auf diesem Host: `npm ci` (node_modules war auf TS 5.9.2, Lockfile verlangt
+6.0.3 — sonst rote lokale Typechecks obwohl CI grün).
 
 **Stand 2026-11-19 (Import-Vertrag als Epic #236 aufgesetzt):** Der Zielzustand ist als ADR
 festgehalten (`DECISIONS.md`, 2026-11-19): **Code spezifiziert, DB konfiguriert, Vorlage/Legend
