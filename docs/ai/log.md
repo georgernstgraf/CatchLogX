@@ -19,7 +19,9 @@
   Lint 0 Fehler, Typecheck, 464 Tests grün; Pre-Push-Hook erzwang den
   Testlauf. Stolperstelle: lokaler Klon auf TS 5.9.2 statt Lockfile-6.0.3 —
   `npm ci` behob den falschen Typecheck-Fehler.
-* **Commits**: `cf810f1` (#242), `7ce42ad` (#243), gepusht auf `dev`.
+* **Commits**: `cf810f1` (#242), `7ce42ad` (#243), gepusht auf `dev`;
+  Knowledge-Nachtrag `0e1f6d4`. Beide Issues noch im selben Zug geschlossen
+  (Implementierung vollständig, Gate grün, keine Sub-Issues).
 
 ## 2026-12-11 — #103 und #173 geschlossen, #230 umgesetzt (#103, #173, #230)
 
