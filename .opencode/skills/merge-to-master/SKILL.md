@@ -36,8 +36,14 @@ this skill asks, it does not decide.
   The workflow itself verifies that the ref is reachable from `origin/master`
   — only master commits may reach production.
 - `master` is protected: PR + 1 approval, conversations must be resolved,
-  `enforce_admins` is **disabled** — the owner (admin) can merge without a
-  second reviewer. State this fact in the green-light gate.
+  `enforce_admins` is **disabled**. GitHub blocks **self-approval**, so the
+  owner can never satisfy the review requirement on their own PR — the merge
+  goes through the admin exemption: plain `gh pr merge` first, and on a
+  `BRANCH_PROTECTION` error retry with `--admin`. State both facts in the
+  green-light gate.
+- The BOKU runner must be **online** before any dispatch: a deploy attempt
+  with the runner asleep/off queues forever and silently
+  (`gh api repos/<owner>/<repo>/actions/runners --jq '.runners[] | select(.name | contains("catchlogx-server")) | .status'`).
 - Merge style: **merge commit** (no squash — it would falsify the dev-trunk
   story; linear history is not required).
 - Rollback = re-dispatch the same workflow with the **previous master full
@@ -56,8 +62,12 @@ this skill asks, it does not decide.
 - Repo freshness per `AGENTS.global.md`: fetch; fast-forward only when nothing
   is local; with local changes report and stop.
 - CI green on the `dev` head: latest `gh run list --workflow ci.yml --branch
-  dev` must be `success` **and** its head SHA must equal `origin/dev`. The
-  run includes the `migration-drift` job — a red drift job blocks, full stop.
+  dev --limit 1` must be `success` **and** its head SHA must equal
+  `origin/dev`. An `in_progress`/`queued` run means wait-or-blocked, never
+  "probably fine". The run includes the `migration-drift` job — a red drift
+  job blocks, full stop.
+- BOKU runner online (command under ground truth) — offline means the deploy
+  in phase 4 would queue forever; block here instead.
 - Pending migrations: `git diff --name-status origin/master..origin/dev --
   prisma/migrations/` — list every new migration; each applies in-job via
   `prisma migrate deploy`. Migrations are allowed; silently unlisted ones are
@@ -76,40 +86,63 @@ this skill asks, it does not decide.
     production is current — report and stop. If not, master itself needs a
     re-dispatch (phase 4 minus the merge).
 - Otherwise summarize the delta: commits grouped by type (feat/fix/chore/docs),
-  touched areas, and the migration list from phase 1.
+  touched areas, and the migration list from phase 1. Note the merge shape:
+  when `git merge-base --is-ancestor origin/master origin/dev` holds, master
+  is a strict subset of dev and the merge is **conflict-free**; otherwise
+  master moved independently and conflicts surface in the PR.
 
 ## Phase 3 — Prerequisites and the green-light gate
 
 - Draft the PR body: grouped changes, an explicit migration section (or
   "none"), the rollback recipe pointer, linked issue numbers.
 - Protection facts for the user: PR + 1 approval + resolved conversations are
-  required; `enforce_admins` is off, so the owner can merge directly.
+  required, self-approval is blocked — the merge goes through the admin
+  exemption (`--admin` fallback, see ground truth).
 - **STOP — exactly one user round.** Present: the delta summary, the
   migration list, the deploy target (`origin/master` as it will be after the
-  merge), and the rollback recipe (previous master full SHA). Proceed only on
-  explicit approval. From here to the end of phase 6 the run is unattended.
+  merge), and the rollback anchor: the **pre-merge `origin/master` full SHA**,
+  recorded now as `PREV_MASTER_SHA` — it is what a rollback re-dispatches.
+  Proceed only on explicit approval. From here to the end of phase 6 the run
+  is unattended.
 
 ## Phase 4 — Merge and trigger the pipeline
 
-1. `gh pr create --base master --head dev --title … --body-file …`
-2. `gh pr merge <N> --merge` (merge commit, no squash).
+1. `gh pr create --base master --head dev --title … --body-file …` (when a
+   dev→master PR already exists, find it with `gh pr list --base master
+   --head dev --state open` and use it instead).
+2. `gh pr merge <N> --merge` (merge commit, no squash). On a
+   `BRANCH_PROTECTION` error (self-approval is impossible), retry with
+   `gh pr merge <N> --merge --admin` — the documented owner exemption.
 3. Wait for CI on the `master` push: `gh run list --workflow ci.yml --branch
    master` until the run for the merge commit concludes; abort and report on
    failure.
-4. Dispatch: `gh workflow run production-deploy.yml --ref master -f ref=$(git
-   rev-parse origin/master)` — full SHA, always.
-5. Resolve the run id: `gh run list --workflow production-deploy.yml --event
-   workflow_dispatch --limit 1`.
+4. Resolve the deploy SHA from the PR, **never from the local ref** — after
+   the merge the local `origin/master` still points at the pre-merge commit
+   until a fetch, and dispatching that deploys yesterday's code:
+   `gh pr view <N> --json mergeCommit --jq .mergeCommit.oid` (a fetch +
+   `git rev-parse origin/master` is the fallback). Full 40-char SHA, always.
+5. Baseline the newest existing run id **before** dispatching — the dispatch
+   itself needs seconds to register, and `--limit 1` afterwards would grab
+   the previous run:
+   `gh run list --workflow production-deploy.yml --limit 1 --json databaseId`.
+6. Dispatch: `gh workflow run production-deploy.yml --ref master -f ref=<deploy SHA>`.
+7. Poll `gh run list --workflow production-deploy.yml --event
+   workflow_dispatch --limit 5 --json databaseId,createdAt` until a run with
+   a databaseId **higher than the baseline** appears; that id is the deploy
+   run.
 
 ## Phase 5 — Watch the GitHub Action
 
-- `gh run watch <run-id> --exit-status`.
+- `gh run watch <run-id> --exit-status` (the run id from phase 4's baseline
+  poll). A run sitting `queued` for more than a few minutes means the BOKU
+  runner is offline — report that (machine on Martin's desk, runner
+  `catchlogx-server`) instead of waiting indefinitely.
 - On failure: `gh run view <run-id> --log-failed`, report the failed step and
   the unit state from the job's failure summary, and give the recovery recipe:
-  **re-dispatch with the previous master full SHA** — the last known good
-  release is rebuilt and republished deterministically. Do not retry blindly;
-  the adopted-schema guard failing is a hard stop for the user to resolve.
-  Escalate to the user.
+  **re-dispatch with `PREV_MASTER_SHA`** (captured in phase 3) — the last
+  known good release is rebuilt and republished deterministically. Do not
+  retry blindly; the adopted-schema guard failing is a hard stop for the user
+  to resolve. Escalate to the user.
 
 ## Phase 6 — Last check of prod
 
@@ -121,7 +154,7 @@ this skill asks, it does not decide.
   (`127.0.0.1:3001`) as the authoritative signal.
 - Final report: deployed SHA, run link, both check outcomes, and the rollback
   recipe verbatim:
-  `gh workflow run production-deploy.yml --ref master -f ref=<previous-master-SHA>`
+  `gh workflow run production-deploy.yml --ref master -f ref=<PREV_MASTER_SHA>`
 
 ## When #144 lands
 
@@ -136,8 +169,9 @@ run. Rewrite this file; the dispatch command and the full-SHA caveats below
 - [ ] The delta and the migration list were shown to the user before the gate.
 - [ ] Exactly one green light was collected; phases 4-6 ran unattended.
 - [ ] The merge commit is on `master`, CI green there, deploy dispatched with
-      a full SHA.
+      the full SHA resolved from the PR's `mergeCommit` (not a stale local
+      ref), run id identified against the pre-dispatch baseline.
 - [ ] The deploy run was watched to completion; a failure was reported with
-      the recovery recipe, not retried blind.
+      the recovery recipe against `PREV_MASTER_SHA`, not retried blind.
 - [ ] The final report names the deployed SHA, the verification outcomes and
       the rollback recipe.
