@@ -1,5 +1,21 @@
 # Persistenz-Log
 
+## 2026-12-25 — Release #244 deployt, Auto-Reboot #246 aktiv
+
+* **Update**: `STATE.md` (zwei neue Einträge: Release #244, Auto-Reboot #246;
+  Status-Datum auf 2026-12-25), `HANDOFF.md` (neuer Stand-Block ganz oben,
+  #246-Verifikation als offener Punkt).
+* **Reason**: `dev` (57 Commits, 2 Migrationen) per PR #247 nach `master`
+  gemergt (Merge-Commit `a14e308`) und per `production-deploy.yml` Run
+  `51758297203` auf Prod deployt (Release `a14e3082…`, 51 s, Health 200,
+  10 Migrationen, 0 offen, Zählwerte unverändert). Zusätzlich auf
+  `catchlogx-server` den automatischen Reboot nach `unattended-upgrades` auf
+  nachts 03:30 UTC gestellt (Bordmittel, Backup der apt-Config unter `/root`).
+* **Verifikation**: CI auf `master` `51758167185` grün; Prod-Check: `current`
+  → `a14e3082…`, App 3001/80/141.244.222.191 je 200, `UserRoles` = `{ADMIN,
+  VIEWER}`, beide Unique-Indizes da, BOKU-Runner online; Dev 200 und
+  unverändert auf `2cee13b`. `apt-config dump` zeigt die drei Reboot-Settings.
+
 ## 2026-12-14 — #242 und #243 umgesetzt: /issue projektlokal, merge-to-master (#242, #243)
 
 * **Update**: `STATE.md` (neuer Eintrag „OpenCode-Tooling projektlokal",

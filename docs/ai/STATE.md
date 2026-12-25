@@ -3,13 +3,17 @@ type: State
 title: Project State
 description: Aktueller Projektstand.
 tags: [catchlogx, state]
-generated: { by: opencode/knowledge-persistence, at: 2026-12-14T16:58:18Z }
+generated: { by: opencode/knowledge-persistence, at: 2026-12-25T09:55:00Z }
 status: stable
 ---
 
 # Project State
 
-Current status as of 2026-12-18.
+Current status as of 2026-12-25.
+
+- **Release 2026-12-14 nach Prod deployt (#244, 2026-12-25, Issue geschlossen)**: PR #247 (`dev` → `master`), Merge-Commit **`a14e3082b5697828322bd62a4ae56698920523db`** (57 Commits seit `f98b9f2`), CI auf `master` grün (Run `51758167185`, inkl. `migration-drift`). Prod-Deploy via `production-deploy.yml` Run **`51758297203`** in 51 s grün, Release `a14e3082…`, Health-Check 200. Die beiden ausstehenden Migrationen `20261124200000_remove_super_admin` und `20261130120000_import_identity` sind angewendet: Prod hat jetzt **10 Migrationen, 0 offen**, `UserRoles` = `{ADMIN,VIEWER}`, Indizes `Imports_fileName_key` und `samplings_siteId_catchDate_key` vorhanden. Zählwerte unverändert 307.990 Fänge / 6.611 Samplings / 6.193 Sites / 165 Arten / 17 Imports / 9 User / 20 Blobs. App 200 auf `127.0.0.1:3001` und nginx `:80`, extern `http://141.244.222.191/` 200. Abhängigkeiten (next 16.5.1, react 19.3.1, prisma 6.19.3, nodemailer 10.6.6, xlsx-CDN 0.20.3, TS 6.0.3) sind damit auch in Prod; Build auf Node 22 passend zur Laufzeit `v22.23.3`. Dev unverändert auf Release `2cee13b`, 200. **Rollback-Anker:** `f98b9f2` (Re-Dispatch mit vollem SHA). `dev` wurde auf den Merge-Commit fast-forwarded.
+
+- **Automatischer Reboot nach unattended-upgrades nur nachts (#246, 2026-12-25, Issue offen bis zum ersten echten Reboot)**: Auf `catchlogx-server` ersetzt `Unattended-Upgrade::Automatic-Reboot "true"` + `-WithUsers "true"` + `-Time "03:30"` das bisherige `"false"` in `/etc/apt/apt.conf.d/50unattended-upgrades` (Backup `/root/50unattended-upgrades.bak-20261225`, `apt-config dump` verifiziert). Host läuft UTC; `apt-daily-upgrade.timer` läuft 06:00 + 0–60 min, `unattended-upgrade` ruft bei `reboot-required` `/sbin/shutdown -r 03:30` → nächste Nacht 03:30 UTC (04:30 CET), über eine Stunde nach dem 02:30-Backup (Lauf ~25 s). Reboot kostet ~35–40 s App-Ausfall. Erster realer Reboot noch zu beobachten.
 
 - **Referenzdaten-Export: `species.json` aus der DB (#234, 2026-12-18, Jakob)**: Neues Skript `scripts/data/export-reference.ts` (read-only über `clx_readonly`) mit reiner Logik in `lib/referenceExport.ts` (19 Tests). `assets/species.json` ist jetzt eine Hülle mit `_source` und wurde aus der Dev-DB auf `claw` erzeugt (165 Arten). Der Excel-Generator und `mergeArtliste` sind entfernt. Der SQL-Snapshot (`fish_species` 165, `river_sites` 6193) liegt in `CatchLogX-Data/reference/`. **Offener Befund**: In der DB heißt id 106 „Salvelinus fontinalis × Salvelinus umbla“, Artliste und Vorlage nennen sie „Salvelinus alpinus x Salvelinus fontinalis“. Upload-Dateien mit dem Vorlagen-Namen für diese Art werden daher abgelehnt, bis der Name im GUI angeglichen ist (`TEMPLATE_DRIFT` in `services/uploadPipeline.test.ts`). Siehe `DECISIONS.md` 2026-12-18.
 

@@ -3,13 +3,26 @@ type: Handoff
 title: Handoff
 description: Offene Aufgaben fuer die naechste Session.
 tags: [catchlogx, handoff]
-generated: { by: opencode/knowledge-persistence, at: 2026-12-14T16:58:18Z }
+generated: { by: opencode/knowledge-persistence, at: 2026-12-25T09:55:00Z }
 status: stable
 ---
 
 # Handoff
 
 Offene Aufgaben für die nächste Session.
+
+**Stand 2026-12-25 (Release #244 deployt, Auto-Reboot #246 aktiv):**
+`dev` (`a14e308` Merge-Commit aus PR #247) ist nach `master` gemergt und
+per `production-deploy.yml` (Run `51758297203`, 51 s grün) auf Prod: Release
+`a14e3082…`, 10 Migrationen (0 offen), Zählwerte unverändert, App 200 lokal
+und extern. Der bis dahin offene Prod-Rückstand (57 Commits, 2 Migrationen)
+ist damit weg. **Auto-Reboot (#246):** `unattended-upgrades` rebootet bei
+`reboot-required` jetzt automatisch um **03:30 UTC** (04:30 CET, nach dem
+02:30-Backup); Backup der apt-Config `/root/50unattended-upgrades.bak-20261225`.
+**Offen bei #246:** den ersten echten Reboot beobachten (Zeitpunkt ~03:30 UTC,
+App danach wieder 200) und dann schließen. Rollback-Anker bleibt `f98b9f2`.
+Dev läuft weiter Release `2cee13b` mit Prod-Datenstand vom 18.12. (Zählwerte
+identisch mit Prod).
 
 **Stand 2026-12-14 (OpenCode-Tooling #242/#243):** `/issue` ist jetzt
 projektlokal im Repo (Agents `.opencode/agents/issue-*.md`, Skill
