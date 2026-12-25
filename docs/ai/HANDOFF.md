@@ -11,6 +11,26 @@ status: stable
 
 Offene Aufgaben für die nächste Session.
 
+**Stand 2026-12-25 (#248 Repo-Teil fertig — Host-Abnahme auf `claw` offen):**
+Der Dev-Reseed läuft ab jetzt unbeaufsichtigt-tauglich: `deploy/vps/dev-restore/`
+hat die User-Units (`service`/`timer`, 04:00–06:00 UTC in fünf Ticks) und das
+Skript einen `--auto`-Modus mit Vollständigkeitsprüfung, Fehler-Marker und
+genau einer Mail aus der EXIT-Trap; der Dev-Deploy teilt sich den `flock` mit
+dem Restore und bricht bei vorhandenem Marker ab. Doku: ADR 2026-12-25 in
+`DECISIONS.md` (der 2026-11-10-Timer-ADR als überholt markiert), drei neue
+`PITFALLS.md`-Einträge, README mit Installations- und Rückweg-Rezept.
+Verifiziert lokal (`bash -n`, shellcheck, 13 Stub-Fälle/55 Checks fürs Skript,
+5 Trockenläufe für den Deploy-Block). **Offen (nur auf `claw`, Owner):**
+Units mit `install -m 755`/`644` nach `~/` bzw. `~/.config/systemd/user/`,
+ein beaufsichtigter Erstlauf, dann `enable --now` des Timers; Gegenprobe
+`sudo -n true` (muss scheitern) und `loginctl show-user catchlogx -p Linger`;
+`sendmail`-Binärweg aus einer User-Unit testen; drei Probeläufe (Fehler nach
+dem Tausch, Abbruch mitten im Restore, Lock-Halten); erster echter Nachtlauf;
+SVN-Hostdoku `EDV/Deployed/claw` auf „kein sudo" angleichen. Der Deploy-Block
+wirkt erst nach `dev` → `master` (`workflow_run`, #175) — bis dahin ist die
+Lock-Serialisierung einseitig. **Das Issue bleibt bis zu diesen Abnahmen
+offen.**
+
 **Stand 2026-12-25 (Release #244 deployt, Auto-Reboot #246 aktiv):**
 `dev` (`a14e308` Merge-Commit aus PR #247) ist nach `master` gemergt und
 per `production-deploy.yml` (Run `51758297203`, 51 s grün) auf Prod: Release
