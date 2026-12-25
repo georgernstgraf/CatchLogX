@@ -84,23 +84,56 @@ jobs:
       - name: Build (standalone)
         run: npm run build
 
-      - name: Apply migrations
-        run: npx prisma migrate deploy
-
-      - name: Publish release
-        run: ./scripts/ops/publish-release.sh "$DEPLOY_SHA"
-
-      - name: Restart service
-        run: systemctl --user restart catchlogx.service
-
-      - name: Health check
+      # Everything that touches the live database and the running app runs
+      # under ONE lock: the nightly dev restore (#248, catchlogx-dev-restore.sh)
+      # takes the same file, so a restore never swaps the database under a
+      # migration, a publish or a restart. The build above stays outside on
+      # purpose - it is long and touches no shared state.
+      #
+      # The inner command runs under `bash -e -o pipefail` on purpose: `flock
+      # <file> -c '...'` executes the string without errexit (util-linux runs it
+      # via $SHELL or /bin/sh, neither with `set -e`), so a failed migration
+      # would be followed by publish, restart and a green health check - the
+      # deploy would report success although `prisma migrate deploy` failed.
+      #
+      # `-E 75` separates a lock timeout (75) from a step failure (its own code,
+      # typically 1). The asymmetry with the restore is deliberate: here a
+      # timeout FAILS the deploy, because a deploy must not silently not happen;
+      # the restore treats the same timeout as a skip and tries again later.
+      #
+      # An error marker from the nightly restore also stops the deploy: the
+      # restart would put the app back on the database the restore refused to
+      # serve (#248).
+      #
+      # NOTE: this takes effect only once this file is on `master` (see the
+      # header and PITFALLS.md) - until then the deploy does not take the lock
+      # at all, and only the restore side waits.
+      - name: Apply migrations, publish, restart (under the restore lock)
         run: |
-          for attempt in $(seq 1 15); do
-            if curl -fsS -o /dev/null http://127.0.0.1:40873/upload; then
-              echo "Service is healthy."
-              exit 0
-            fi
-            sleep 2
-          done
-          echo "Health check failed - the new release is live but not responding." >&2
-          exit 1
+          STATE_DIR="$HOME/.local/state/catchlogx-dev-restore"
+          mkdir -p "$STATE_DIR"
+          if [ -e "$STATE_DIR/error" ]; then
+            echo "The nightly dev restore left an error marker - refusing to deploy." >&2
+            cat "$STATE_DIR/error" >&2
+            echo "Clear it (README 'Way back') once the dev state is understood." >&2
+            exit 1
+          fi
+          rc=0
+          flock -w 1800 -E 75 "$STATE_DIR/lock" bash -e -o pipefail -c '
+            npx prisma migrate deploy
+            ./scripts/ops/publish-release.sh "$DEPLOY_SHA"
+            systemctl --user restart catchlogx.service
+            for attempt in $(seq 1 15); do
+              if curl -fsS -o /dev/null http://127.0.0.1:40873/upload; then
+                echo "Service is healthy."
+                exit 0
+              fi
+              sleep 2
+            done
+            echo "Health check failed - the new release is live but not responding." >&2
+            exit 1
+          ' || rc=$?
+          if [ "$rc" -eq 75 ]; then
+            echo "Timed out waiting for the restore lock ($STATE_DIR/lock) - a dev restore is running." >&2
+          fi
+          exit "$rc"
