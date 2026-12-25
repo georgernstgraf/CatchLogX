@@ -185,6 +185,12 @@ cleanup() {
   exit "$rc"
 }
 trap cleanup EXIT
+# `trap … EXIT` alone does not cover a signal that terminates the shell
+# (systemd sends SIGTERM on `stop`, #248 probe 2). Route them through exit so
+# the cleanup - marker, mail, app state - runs with a non-zero status.
+trap 'exit 143' TERM
+trap 'exit 130' INT
+trap 'exit 129' HUP
 
 for arg in "$@"; do
   case "$arg" in
