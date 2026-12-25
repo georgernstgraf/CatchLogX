@@ -1,13 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAdminAuth } from "@/lib/admin-middleware";
+import { withAdminAuth } from "@/lib/admin-middleware";
+import type { SessionData } from "@/lib/session";
 import { createTemplateFile } from "@/services/templateFileService";
 
-export async function POST(req: NextRequest) {
-  const authResult = await requireAdminAuth(req);
-  if (authResult instanceof NextResponse) {
-    return authResult;
-  }
-
+export const POST = withAdminAuth(async (
+  req: NextRequest,
+  sessionData: SessionData,
+) => {
   try {
     const contentType = req.headers.get("content-type") ?? "";
     const headerFilename = req.headers.get("x-file-name")?.trim();
@@ -56,7 +55,7 @@ export async function POST(req: NextRequest) {
       fileBuffer,
       filename,
       contentType: contentType || "application/octet-stream",
-      uploadedByUserId: authResult.user.id,
+      uploadedByUserId: sessionData.user.id,
     });
 
     return NextResponse.json(
@@ -77,4 +76,4 @@ export async function POST(req: NextRequest) {
       { status: 500 },
     );
   }
-}
+});

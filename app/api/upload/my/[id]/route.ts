@@ -1,26 +1,23 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAuth } from "@/lib/auth-middleware";
+import { withAuth } from "@/lib/auth-middleware";
+import type { SessionData } from "@/lib/session";
 import { deleteImport } from "@/services/importService";
 
 /**
  * Deletes one of the caller's own imports (#202): catches, samplings, the
  * original file and the `Imports` row itself — nothing is left behind (#184).
  */
-export async function DELETE(
+export const DELETE = withAuth(async (
   request: NextRequest,
+  sessionData: SessionData,
   context: { params: Promise<{ id: string }> },
-) {
-  const authResult = await requireAuth(request);
-  if (authResult instanceof NextResponse) {
-    return authResult;
-  }
-
+) => {
   try {
     const { id } = await context.params;
 
     const result = await deleteImport(id, {
-      id: authResult.user.id,
-      role: authResult.user.role,
+      id: sessionData.user.id,
+      role: sessionData.user.role,
     });
 
     if (result.notFound) {
@@ -49,4 +46,4 @@ export async function DELETE(
       { status: 500 },
     );
   }
-}
+});

@@ -31,6 +31,7 @@ import {
   changePassword,
   createResetToken,
   findUserOrThrow,
+  handleForgotPassword,
   initiatePasswordReset,
   validateResetToken,
 } from "@/services/passwordService";
@@ -47,6 +48,9 @@ beforeEach(() => {
   vi.spyOn(console, "error").mockImplementation(() => {});
   sendMail.mockResolvedValue({ messageId: "m1" });
   vi.mocked(prisma.passwordResets.findMany).mockResolvedValue([]);
+  // clearAllMocks keeps implementations; a rejected create from one test
+  // must not leak into the next.
+  vi.mocked(prisma.passwordResets.create).mockResolvedValue({} as any);
 });
 
 afterEach(() => {
@@ -118,15 +122,12 @@ describe("findUserOrThrow", () => {
 });
 
 describe("initiatePasswordReset", () => {
-  const timestamp = "2025-01-15T12:00:00.000Z";
-
   it("stores a REQUESTED reset and mails the link", async () => {
-    await initiatePasswordReset("alice", timestamp, "a@x.at");
+    await initiatePasswordReset("alice", "a@x.at");
 
     const created = vi.mocked(prisma.passwordResets.create).mock.calls[0][0];
     expect(created.data).toMatchObject({
       username: "alice",
-      timestamp: new Date(timestamp),
       state: "REQUESTED",
     });
     const token = created.data.token as string;
@@ -140,8 +141,18 @@ describe("initiatePasswordReset", () => {
     expect(mail.text).toContain(buildResetLink(token));
   });
 
+  // #194: the reset time is the server clock. The client used to send it,
+  // which let a caller pick a future timestamp (token never expires) and
+  // produced `new Date(undefined)` when the field was missing.
+  it("stamps the reset with the server clock, not a client value", async () => {
+    await initiatePasswordReset("alice", "a@x.at");
+
+    const created = vi.mocked(prisma.passwordResets.create).mock.calls[0][0];
+    expect(created.data.timestamp).toEqual(NOW);
+  });
+
   it("states the same 10-minute validity in the plain-text mail", async () => {
-    await initiatePasswordReset("alice", timestamp, "a@x.at");
+    await initiatePasswordReset("alice", "a@x.at");
 
     const mail = sendMail.mock.calls[0][0];
     expect(mail.text).toContain("expire in 10 minutes");
@@ -152,7 +163,7 @@ describe("initiatePasswordReset", () => {
     vi.mocked(prisma.passwordResets.findMany).mockResolvedValue([
       { id: 1 },
     ] as any);
-    await initiatePasswordReset("alice", timestamp, "a@x.at");
+    await initiatePasswordReset("alice", "a@x.at");
     expect(prisma.passwordResets.updateMany).toHaveBeenCalledWith({
       data: { state: "EXPIRED" },
       where: { username: "alice" },
@@ -160,23 +171,113 @@ describe("initiatePasswordReset", () => {
   });
 
   it("does not touch resets when there are none", async () => {
-    await initiatePasswordReset("alice", timestamp, "a@x.at");
+    await initiatePasswordReset("alice", "a@x.at");
     expect(prisma.passwordResets.updateMany).not.toHaveBeenCalled();
   });
 
-  it("still sends the mail when the DB write fails", async () => {
+  // #194: previously the DB error was swallowed and a mail with a dead link
+  // went out anyway. Without a stored token there is nothing to mail.
+  it("does not send a mail when the DB write fails", async () => {
     vi.mocked(prisma.passwordResets.create).mockRejectedValue(
       new Error("down"),
     );
-    await initiatePasswordReset("alice", timestamp, "a@x.at");
-    expect(sendMail).toHaveBeenCalledOnce();
+    await expect(initiatePasswordReset("alice", "a@x.at")).rejects.toThrow(
+      "down",
+    );
+    expect(sendMail).not.toHaveBeenCalled();
+    expect(console.error).toHaveBeenCalledWith(
+      expect.stringContaining("[forgot-password] reset not stored for alice"),
+      expect.any(Error),
+    );
   });
 
   it("rethrows mail errors", async () => {
     sendMail.mockRejectedValue(new Error("smtp down"));
-    await expect(
-      initiatePasswordReset("alice", timestamp, "a@x.at"),
-    ).rejects.toThrow("smtp down");
+    await expect(initiatePasswordReset("alice", "a@x.at")).rejects.toThrow(
+      "smtp down",
+    );
+  });
+});
+
+// #194: decision logic of POST /api/forgot-password, lifted out of the route
+// handler so it can be tested without jsdom. The route is a thin adapter.
+describe("handleForgotPassword", () => {
+  const neutral =
+    "If an account with this username exists, a reset link has been sent. Please check your emails.";
+
+  it("rejects an empty or missing username with 400", async () => {
+    for (const bad of ["", null, undefined, 42]) {
+      const res = await handleForgotPassword(bad);
+      expect(res.status).toBe(400);
+      expect(res.body.message).toBe("Username must not be empty.");
+    }
+    // `where: { username: undefined }` would match the first user.
+    expect(prisma.user.findFirst).not.toHaveBeenCalled();
+    expect(sendMail).not.toHaveBeenCalled();
+  });
+
+  it("answers 200 with the neutral message for a known user and mails the link", async () => {
+    vi.mocked(prisma.user.findFirst).mockResolvedValue({
+      email: "a@x.at",
+    } as any);
+
+    const res = await handleForgotPassword("alice");
+
+    expect(res).toEqual({ status: 200, body: { message: neutral } });
+    expect(sendMail).toHaveBeenCalledOnce();
+    expect(sendMail.mock.calls[0][0].to).toBe("a@x.at");
+  });
+
+  it("answers 200 with the same message for an unknown user (no enumeration)", async () => {
+    vi.mocked(prisma.user.findFirst).mockResolvedValue(null);
+
+    const res = await handleForgotPassword("bob");
+
+    expect(res).toEqual({ status: 200, body: { message: neutral } });
+    expect(sendMail).not.toHaveBeenCalled();
+    expect(prisma.passwordResets.create).not.toHaveBeenCalled();
+    expect(console.info).toHaveBeenCalledWith(
+      expect.stringContaining('[forgot-password] unknown user "bob"'),
+    );
+  });
+
+  it("answers 500 without the error object when the mail cannot be sent", async () => {
+    vi.mocked(prisma.user.findFirst).mockResolvedValue({
+      email: "a@x.at",
+    } as any);
+    sendMail.mockRejectedValue(new Error("connect ECONNREFUSED 127.0.0.1:1"));
+
+    const res = await handleForgotPassword("alice");
+
+    expect(res.status).toBe(500);
+    expect(res.body).toEqual({
+      message:
+        "There was an issue while initiating your password reset. Please try again later.",
+    });
+    expect(JSON.stringify(res.body)).not.toContain("ECONNREFUSED");
+  });
+
+  it("answers 500 when the token cannot be stored", async () => {
+    vi.mocked(prisma.user.findFirst).mockResolvedValue({
+      email: "a@x.at",
+    } as any);
+    vi.mocked(prisma.passwordResets.create).mockRejectedValue(
+      new Error("down"),
+    );
+
+    const res = await handleForgotPassword("alice");
+
+    expect(res.status).toBe(500);
+    expect(sendMail).not.toHaveBeenCalled();
+  });
+
+  it("answers 500 when the user lookup fails", async () => {
+    vi.mocked(prisma.user.findFirst).mockRejectedValue(new Error("down"));
+
+    const res = await handleForgotPassword("alice");
+
+    expect(res.status).toBe(500);
+    expect(sendMail).not.toHaveBeenCalled();
   });
 });
 

@@ -20,6 +20,7 @@
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import type { SpeciesMasterRow } from "@/lib/fishSpecies";
 
 // The validation module imports the Prisma singleton at module load; the checks
 // below never touch it. Give it a syntactically valid URL so the import works
@@ -28,14 +29,17 @@ process.env.DATABASE_URL ||= "postgresql://placeholder@127.0.0.1:5432/placeholde
 
 const { validateWorkbook } = await import("@/services/uploadService");
 const { buildSpeciesIndex } = await import("@/lib/fishSpecies");
+const { parseSpeciesFile } = await import("@/lib/referenceExport");
 
 const masterPath =
   process.env.SPECIES_MASTER ?? path.join(process.cwd(), "assets", "species.json");
-const master = JSON.parse(readFileSync(masterPath, "utf8")) as {
-  id: number;
-  speciesName: string;
-  notInArtliste?: boolean;
-}[];
+let master: SpeciesMasterRow[];
+try {
+  master = parseSpeciesFile(JSON.parse(readFileSync(masterPath, "utf8")));
+} catch (e) {
+  console.error(`❌ ${masterPath}: ${(e as Error).message}`);
+  process.exit(2);
+}
 const index = buildSpeciesIndex(master);
 
 const files = process.argv.slice(2);

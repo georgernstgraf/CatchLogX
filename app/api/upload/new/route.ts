@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAuth } from "@/lib/auth-middleware";
+import { withAuth } from "@/lib/auth-middleware";
+import type { SessionData } from "@/lib/session";
 import { processBulkUpload, type BulkUploadFile } from "@/services/uploadService";
-import { DuplicateImportError } from "@/services/importService";
+import { DuplicateImportError, ImportConflictError } from "@/services/importService";
 import { MAX_UPLOAD_FILES, MAX_UPLOAD_TOTAL_BYTES, MAX_UPLOAD_FILE_BYTES } from "@/lib/uploadReport";
 
 const MAX_TOTAL_MB = Math.round(MAX_UPLOAD_TOTAL_BYTES / (1024 * 1024));
@@ -31,12 +32,10 @@ async function readUploadedFiles(req: NextRequest): Promise<BulkUploadFile[]> {
   return [{ fileName: headerName || "upload.xlsx", buffer }];
 }
 
-export async function POST(req: NextRequest) {
-  const authResult = await requireAuth(req);
-  if (authResult instanceof NextResponse) {
-    return authResult;
-  }
-
+export const POST = withAuth(async (
+  req: NextRequest,
+  sessionData: SessionData,
+) => {
   try {
     const files = await readUploadedFiles(req);
 
@@ -79,16 +78,19 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const result = await processBulkUpload(files, authResult.user.id);
+    const result = await processBulkUpload(files, sessionData.user.id);
 
     if (!result.success) {
       return NextResponse.json(
         {
-          error: "Validation failed",
+          error:
+            result.status === 409
+              ? "Import refused: already imported"
+              : "Validation failed",
           report: result.report,
           zipToken: result.zipToken,
         },
-        { status: 400 },
+        { status: result.status },
       );
     }
 
@@ -102,7 +104,7 @@ export async function POST(req: NextRequest) {
   } catch (err: any) {
     // A concurrent upload of the same bytes won the race inside the
     // transaction (#202) — the validation-phase check is read-only.
-    if (err instanceof DuplicateImportError) {
+    if (err instanceof DuplicateImportError || err instanceof ImportConflictError) {
       return NextResponse.json({ error: err.message }, { status: 409 });
     }
 
@@ -112,4 +114,4 @@ export async function POST(req: NextRequest) {
       { status: 500 },
     );
   }
-}
+});

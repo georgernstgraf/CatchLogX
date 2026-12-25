@@ -15,7 +15,12 @@ import {
 } from "lucide-react";
 import AdminTemplateFilesManager from "./AdminTemplateFilesManager";
 import AdminFishSpeciesManager from "./AdminFishSpeciesManager";
-import { useAuth } from "./AuthProvider";
+import {
+  DEFAULT_MIN_ACTIVE_ADMINS,
+  isAdminReductionLocked,
+  minActiveAdminsReason,
+} from "@/lib/admin-policy";
+import { formatDateTime } from "@/lib/format";
 
 /** One `Imports` row (#202): an import commits directly, no review step. */
 type ImportItem = {
@@ -35,22 +40,10 @@ type User = {
   username: string;
   email: string;
   name: string;
-  role: "VIEWER" | "ADMIN" | "SUPER_ADMIN";
+  role: "VIEWER" | "ADMIN";
   isActive: boolean;
   createdAt: string;
 };
-
-function formatDateTime(dateString: string): string {
-  const date = new Date(dateString);
-  if (Number.isNaN(date.getTime())) {
-    return "Unknown";
-  }
-
-  return new Intl.DateTimeFormat("de-AT", {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(date);
-}
 
 function formatDate(dateString: string): string {
   const date = new Date(dateString);
@@ -61,13 +54,37 @@ function formatDate(dateString: string): string {
   return new Intl.DateTimeFormat("de-AT", { dateStyle: "medium" }).format(date);
 }
 
+type AdminData = {
+  users: User[];
+  imports: ImportItem[];
+  minActiveAdmins?: number;
+};
+
+/** Users and imports for the dashboard, or null when the request failed. */
+async function loadAdminData(): Promise<AdminData | null> {
+  try {
+    const response = await fetch("/api/admin/fetch-all/", {
+      method: "GET",
+      headers: {
+        "Content-Type": "application/json",
+      },
+    });
+    const data = await response.json();
+    return response.ok ? data : null;
+  } catch (error) {
+    console.error("Error fetching admin data:", error);
+    return null;
+  }
+}
+
 const AdminPageComponent = () => {
-  const { user: currentUser } = useAuth();
-  const isCurrentUserSuperAdmin = currentUser?.role === "SUPER_ADMIN";
 
   const [activeTab, setActiveTab] = useState("imports");
   const [imports, setImports] = useState<ImportItem[]>([]);
   const [users, setUsers] = useState<User[]>([]);
+  const [minActiveAdmins, setMinActiveAdmins] = useState(
+    DEFAULT_MIN_ACTIVE_ADMINS,
+  );
   const [showCreateUserModal, setShowCreateUserModal] = useState(false);
   const [showEditUserModal, setShowEditUserModal] = useState(false);
   const [editingUserId, setEditingUserId] = useState<string | null>(null);
@@ -92,32 +109,34 @@ const AdminPageComponent = () => {
     email: "",
     username: "",
     name: "",
-    role: "VIEWER" as "VIEWER" | "ADMIN" | "SUPER_ADMIN",
+    role: "VIEWER" as "VIEWER" | "ADMIN",
     isActive: true,
     password: "",
   });
 
-  const fetchUsersAndImports = useCallback(async () => {
-    try {
-      const response = await fetch("/api/admin/fetch-all/", {
-        method: "GET",
-        headers: {
-          "Content-Type": "application/json",
-        },
-      });
-      const data = await response.json();
-      if (response.ok) {
-        setUsers(data.users);
-        setImports(data.imports);
-      }
-    } catch (error) {
-      console.error("Error fetching admin data:", error);
+  const applyAdminData = useCallback((data: AdminData | null) => {
+    if (!data) return;
+    setUsers(data.users);
+    if (typeof data.minActiveAdmins === "number") {
+      setMinActiveAdmins(data.minActiveAdmins);
     }
+    setImports(data.imports);
   }, []);
 
+  const fetchUsersAndImports = useCallback(async () => {
+    applyAdminData(await loadAdminData());
+  }, [applyAdminData]);
+
+  // Initial load: state is only set in the promise callback (#173).
   useEffect(() => {
-    fetchUsersAndImports();
-  }, [fetchUsersAndImports]);
+    let cancelled = false;
+    loadAdminData().then((data) => {
+      if (!cancelled) applyAdminData(data);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [applyAdminData]);
 
   const filteredImports = useMemo(() => {
     const search = importSearch.trim().toLowerCase();
@@ -131,6 +150,16 @@ const AdminPageComponent = () => {
       );
     });
   }, [importSearch, imports]);
+
+  // The server enforces the same rule; here it only disables the controls (#227).
+  const activeAdminCount = users.filter(
+    (user) => user.role === "ADMIN" && user.isActive,
+  ).length;
+  const isAdminLocked = (user: User) =>
+    isAdminReductionLocked(user, activeAdminCount, minActiveAdmins);
+  const adminLockReason = minActiveAdminsReason(minActiveAdmins);
+  const editingUser = users.find((user) => user.id === editingUserId);
+  const isEditingLocked = editingUser ? isAdminLocked(editingUser) : false;
 
   const handleDownload = async (importId: string) => {
     try {
@@ -344,9 +373,9 @@ const AdminPageComponent = () => {
   };
 
   return (
-    <div className="flex min-h-screen">
+    <div className="flex min-h-screen flex-col md:flex-row">
       <Sidebar />
-      <div className="flex-1 p-8 bg-gray-50 dark:bg-gray-900">
+      <div className="flex-1 min-w-0 p-4 md:p-8 bg-gray-50 dark:bg-gray-900">
         <div className="max-w-7xl mx-auto">
           <div className="flex items-center justify-between mb-8">
             <h1 className="text-3xl font-bold text-gray-800 dark:text-gray-100">
@@ -355,10 +384,10 @@ const AdminPageComponent = () => {
             <DarkModeToggle variant="page" />
           </div>
 
-          <div className="flex space-x-4 mb-6 border-b border-gray-200 dark:border-gray-700">
+          <div className="flex gap-1 md:gap-4 mb-6 overflow-x-auto border-b border-gray-200 dark:border-gray-700">
             <button
               onClick={() => setActiveTab("imports")}
-              className={`flex items-center px-4 py-2 border-b-2 transition-colors ${
+              className={`flex shrink-0 items-center whitespace-nowrap px-3 md:px-4 py-2 border-b-2 transition-colors ${
                 activeTab === "imports"
                   ? "border-[#357174] text-[#357174]"
                   : "border-transparent text-gray-600 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200"
@@ -369,7 +398,7 @@ const AdminPageComponent = () => {
             </button>
             <button
               onClick={() => setActiveTab("users")}
-              className={`flex items-center px-4 py-2 border-b-2 transition-colors ${
+              className={`flex shrink-0 items-center whitespace-nowrap px-3 md:px-4 py-2 border-b-2 transition-colors ${
                 activeTab === "users"
                   ? "border-[#357174] text-[#357174]"
                   : "border-transparent text-gray-600 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200"
@@ -380,7 +409,7 @@ const AdminPageComponent = () => {
             </button>
             <button
               onClick={() => setActiveTab("template-files")}
-              className={`flex items-center px-4 py-2 border-b-2 transition-colors ${
+              className={`flex shrink-0 items-center whitespace-nowrap px-3 md:px-4 py-2 border-b-2 transition-colors ${
                 activeTab === "template-files"
                   ? "border-[#357174] text-[#357174]"
                   : "border-transparent text-gray-600 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200"
@@ -391,7 +420,7 @@ const AdminPageComponent = () => {
             </button>
             <button
               onClick={() => setActiveTab("fish-species")}
-              className={`flex items-center px-4 py-2 border-b-2 transition-colors ${
+              className={`flex shrink-0 items-center whitespace-nowrap px-3 md:px-4 py-2 border-b-2 transition-colors ${
                 activeTab === "fish-species"
                   ? "border-[#357174] text-[#357174]"
                   : "border-transparent text-gray-600 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200"
@@ -403,7 +432,7 @@ const AdminPageComponent = () => {
           </div>
 
           {/* Tab Content */}
-          <div className="bg-white dark:bg-gray-800 rounded-lg shadow-md p-6">
+          <div className="bg-white dark:bg-gray-800 rounded-lg shadow-md p-4 md:p-6">
             {activeTab === "imports" && (
               <div>
                 <h2 className="text-2xl font-semibold text-gray-800 dark:text-gray-100 mb-4">
@@ -468,7 +497,7 @@ const AdminPageComponent = () => {
                               key={item.id}
                               className="hover:bg-gray-50 dark:hover:bg-gray-700"
                             >
-                              <td className="px-6 py-4 text-sm font-medium text-gray-900 dark:text-gray-100 break-all">
+                              <td className="min-w-48 px-6 py-4 text-sm font-medium text-gray-900 dark:text-gray-100 break-all">
                                 {item.fileName}
                               </td>
                               <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
@@ -593,7 +622,7 @@ const AdminPageComponent = () => {
                             </span>
                           </td>
                           <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
-                            {user.createdAt}
+                            {formatDateTime(user.createdAt)}
                           </td>
                           <td className="px-6 py-4 whitespace-nowrap text-sm">
                             {deleteConfirmUserId === user.id ? (
@@ -628,12 +657,30 @@ const AdminPageComponent = () => {
                                   onClick={() =>
                                     setDeleteConfirmUserId(user.id)
                                   }
-                                  className="text-red-600 hover:text-red-800 flex items-center"
-                                  title="Delete user"
+                                  disabled={isAdminLocked(user)}
+                                  aria-describedby={
+                                    isAdminLocked(user)
+                                      ? `delete-locked-hint-${user.id}`
+                                      : undefined
+                                  }
+                                  className="text-red-600 hover:text-red-800 flex items-center disabled:text-gray-400 disabled:cursor-not-allowed"
+                                  title={
+                                    isAdminLocked(user)
+                                      ? adminLockReason
+                                      : "Delete user"
+                                  }
                                 >
                                   <Trash2 size={16} className="mr-1" />
                                   Delete
                                 </button>
+                                {isAdminLocked(user) && (
+                                  <span
+                                    id={`delete-locked-hint-${user.id}`}
+                                    className="sr-only"
+                                  >
+                                    {adminLockReason}
+                                  </span>
+                                )}
                               </div>
                             )}
                           </td>
@@ -857,22 +904,20 @@ const AdminPageComponent = () => {
                 </label>
                 <select
                   value={editUser.role}
+                  disabled={isEditingLocked}
+                  aria-describedby={
+                    isEditingLocked ? "edit-locked-hint" : undefined
+                  }
                   onChange={(e) =>
                     setEditUser({
                       ...editUser,
-                      role: e.target.value as
-                        | "VIEWER"
-                        | "ADMIN"
-                        | "SUPER_ADMIN",
+                      role: e.target.value as "VIEWER" | "ADMIN",
                     })
                   }
-                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#357174] bg-white dark:bg-gray-900 text-gray-800 dark:text-gray-200"
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#357174] bg-white dark:bg-gray-900 text-gray-800 dark:text-gray-200 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   <option value="VIEWER">Viewer</option>
                   <option value="ADMIN">Admin</option>
-                  {isCurrentUserSuperAdmin && (
-                    <option value="SUPER_ADMIN">Super Admin</option>
-                  )}
                 </select>
               </div>
               <div>
@@ -881,17 +926,29 @@ const AdminPageComponent = () => {
                 </label>
                 <select
                   value={editUser.isActive ? "ACTIVE" : "INACTIVE"}
+                  disabled={isEditingLocked}
+                  aria-describedby={
+                    isEditingLocked ? "edit-locked-hint" : undefined
+                  }
                   onChange={(e) =>
                     setEditUser({
                       ...editUser,
                       isActive: e.target.value === "ACTIVE",
                     })
                   }
-                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#357174] bg-white dark:bg-gray-900 text-gray-800 dark:text-gray-200"
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#357174] bg-white dark:bg-gray-900 text-gray-800 dark:text-gray-200 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   <option value="ACTIVE">Active</option>
                   <option value="INACTIVE">Inactive</option>
                 </select>
+                {isEditingLocked && (
+                  <p
+                    id="edit-locked-hint"
+                    className="text-xs text-gray-500 dark:text-gray-400 mt-1"
+                  >
+                    {adminLockReason}
+                  </p>
+                )}
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">

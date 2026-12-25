@@ -99,6 +99,39 @@ function parseImportsFromApiPayload(payload: unknown): ImportItem[] {
     .filter((entry): entry is ImportItem => entry !== null);
 }
 
+type MyImportsResult = { imports: ImportItem[]; error: string };
+
+/** Loads the caller's imports; `error` is "" on success. */
+async function fetchMyImports(): Promise<MyImportsResult> {
+  try {
+    const response = await fetch("/api/upload/my", {
+      method: "GET",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      cache: "no-store",
+    });
+
+    if (response.ok) {
+      const payload = await response.json();
+      return { imports: parseImportsFromApiPayload(payload), error: "" };
+    }
+
+    let fallbackMessage = "Your imports could not be loaded.";
+    try {
+      const payload = await response.json();
+      if (typeof payload?.error === "string") {
+        fallbackMessage = payload.error;
+      }
+    } catch {
+      // Ignore JSON parsing errors and keep the fallback message.
+    }
+    return { imports: [], error: fallbackMessage };
+  } catch {
+    return { imports: [], error: "Network error while loading your imports." };
+  }
+}
+
 const MyUploadsPageComponent = () => {
   const [imports, setImports] = useState<ImportItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -108,47 +141,30 @@ const MyUploadsPageComponent = () => {
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState("");
 
-  const loadImports = useCallback(async () => {
-    setIsLoading(true);
-    setErrorMessage("");
-
-    try {
-      const response = await fetch("/api/upload/my", {
-        method: "GET",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        cache: "no-store",
-      });
-
-      if (response.ok) {
-        const payload = await response.json();
-        setImports(parseImportsFromApiPayload(payload));
-      } else {
-        let fallbackMessage = "Your imports could not be loaded.";
-        try {
-          const payload = await response.json();
-          if (typeof payload?.error === "string") {
-            fallbackMessage = payload.error;
-          }
-        } catch {
-          // Ignore JSON parsing errors and keep the fallback message.
-        }
-        setErrorMessage(fallbackMessage);
-        setImports([]);
-      }
-    } catch {
-      setErrorMessage("Network error while loading your imports.");
-      setImports([]);
-    }
-
+  const applyImportsResult = useCallback((result: MyImportsResult) => {
+    setImports(result.imports);
+    setErrorMessage(result.error);
     setLastUpdated(new Date());
     setIsLoading(false);
   }, []);
 
+  const loadImports = useCallback(async () => {
+    setIsLoading(true);
+    setErrorMessage("");
+    applyImportsResult(await fetchMyImports());
+  }, [applyImportsResult]);
+
+  // Initial load: isLoading already starts as true, and state is only set in
+  // the promise callback (react-hooks/set-state-in-effect, #173).
   useEffect(() => {
-    loadImports();
-  }, [loadImports]);
+    let cancelled = false;
+    fetchMyImports().then((result) => {
+      if (!cancelled) applyImportsResult(result);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [applyImportsResult]);
 
   const openDeleteDialog = (item: ImportItem) => {
     setPendingDelete(item);
@@ -211,9 +227,9 @@ const MyUploadsPageComponent = () => {
   };
 
   return (
-    <div className="flex min-h-screen bg-gray-50 dark:bg-gray-900">
+    <div className="flex min-h-screen flex-col md:flex-row bg-gray-50 dark:bg-gray-900">
       <Sidebar />
-      <div className="flex-1 p-6 md:p-8 bg-gray-50 dark:bg-gray-900">
+      <div className="flex-1 min-w-0 p-4 md:p-8 bg-gray-50 dark:bg-gray-900">
         <div className="max-w-7xl mx-auto">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between mb-8">
             <div>
@@ -283,7 +299,7 @@ const MyUploadsPageComponent = () => {
                           key={item.id}
                           className="hover:bg-gray-50 dark:hover:bg-gray-700"
                         >
-                          <td className="px-6 py-4 text-sm font-medium text-gray-900 dark:text-gray-100 break-all">
+                          <td className="min-w-48 px-6 py-4 text-sm font-medium text-gray-900 dark:text-gray-100 break-all">
                             {item.fileName}
                           </td>
                           <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">

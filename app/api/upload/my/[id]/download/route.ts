@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAuth } from "@/lib/auth-middleware";
+import { withAuth } from "@/lib/auth-middleware";
+import type { SessionData } from "@/lib/session";
 import { getContentType, getImportFile } from "@/services/importService";
 
 /**
@@ -8,21 +9,17 @@ import { getContentType, getImportFile } from "@/services/importService";
  * The admin panel uses `/api/admin/download/[id]`; this route exists so the
  * owner can take a copy before deleting an import.
  */
-export async function GET(
+export const GET = withAuth(async (
   request: NextRequest,
+  sessionData: SessionData,
   context: { params: Promise<{ id: string }> },
-) {
-  const authResult = await requireAuth(request);
-  if (authResult instanceof NextResponse) {
-    return authResult;
-  }
-
+) => {
   try {
     const { id } = await context.params;
 
     const stored = await getImportFile(id, {
-      id: authResult.user.id,
-      role: authResult.user.role,
+      id: sessionData.user.id,
+      role: sessionData.user.role,
     });
 
     if (!stored) {
@@ -40,4 +37,4 @@ export async function GET(
     console.error("[upload/my] Download error:", error);
     return NextResponse.json({ error: "File not found" }, { status: 404 });
   }
-}
+});

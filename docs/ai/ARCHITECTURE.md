@@ -3,7 +3,7 @@ type: Architecture
 title: Architecture
 description: Lebende Strukturkarte des Systems; wird bei strukturellen Aenderungen ueberschrieben.
 tags: [catchlogx, architecture]
-generated: { by: opencode/knowledge-persistence, at: 2026-11-15T14:40:00Z }
+generated: { by: opencode/knowledge-persistence, at: 2026-12-11T22:34:18Z }
 status: stable
 ---
 
@@ -79,7 +79,7 @@ components/             React components (all client-side)
   ForgotPasswordForm.jsx    Forgot password form
   LogoutButton.tsx          Logout button
   ProtectedRoute.tsx        Route guard, redirects to /login
-  Sidebar.tsx               Left sidebar (nav + user info + logout)
+  Sidebar.tsx               Left sidebar from md up, top bar + drawer menu below md (#230)
   DashboardComponent.tsx    Dashboard shell
   UploadPageComponent.tsx   Import page with validation (select + upload)
   SqlQueryComponent.tsx     SQL query UI with results table + map
@@ -88,7 +88,7 @@ components/             React components (all client-side)
   AdminTemplateFilesManager.tsx Template file management UI
   AdminFishSpeciesManager.tsx Fish species management UI (admin, #201)
   MyUploadsPageComponent.tsx User's own imports list
-lib/                    Server-side utilities
+lib/                    Utilities: server-only, pure and browser helpers (see CONVENTIONS, #97)
   prisma.ts             Prisma singleton (imports from app/generated/prisma)
   queryPrisma.ts        Second Prisma client as read-only role clx_readonly (query UI only, #121)
   session.ts            Custom session management (cookie → Session table → user)
@@ -101,6 +101,9 @@ lib/                    Server-side utilities
   fishSpecies.ts        Artliste master merge + normalizeSpeciesName (pure, #183)
   fish-species-client.ts Fish species admin API client (browser, #201)
   seedSequences.ts      Moves id sequences past fixed ids written by seed scripts
+  sqlPresets.ts         SQL page presets + sampling drilldown column/query (pure, #103)
+  theme.ts              resolveTheme(stored, prefersDark) for ThemeProvider (pure, #173)
+  navigation.ts         Sidebar links + visibleNavLinks(role) (pure, #230)
 services/               Business logic layer (API routes delegate here)
   authService.ts        Sign-in, session validation
   passwordService.ts    Forgot-password, reset, change-initial-password
@@ -172,6 +175,13 @@ erroring file rejects the whole bulk.
   a repeated tag is allowed; a different species for the same tag is not.
 - The database PIT check runs in one batched lookup per bulk (not one query per
   tag) and runs even when the file already has other errors (#102).
+- **File name and sampling** (#219): the file name must carry the delivery date
+  (`YYYY-MM-DD`, `lib/importFileName.ts`, also checked on the upload page) and
+  must not be imported yet — both checked before any file is parsed (400 / 409).
+  After validation, a file is refused with 409 when any of its samplings
+  (site code + date) already exists or appears in an earlier file of the same
+  upload. Unique indexes on `Imports.fileName` and `samplings(siteId, catchDate)`
+  close the race with a parallel upload (`P2002` → `ImportConflictError` → 409).
 - **Duplicate bytes** are rejected globally: the sha256 of the received file is
   checked against every `Imports` row (a deleted import leaves no row, #184) and
   within the bulk, and re-checked under an advisory lock inside the write

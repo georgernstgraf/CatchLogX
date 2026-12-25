@@ -1,18 +1,16 @@
-import speciesJson from "../../assets/species.json";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { prisma } from "@/lib/prisma";
+import { parseSpeciesFile } from "@/lib/referenceExport";
 import { assertSeedAllowed } from "@/lib/seedGuard";
 import { syncSeedSequence } from "@/lib/seedSequences";
 
-type SpeciesRow = {
-  id: number;
-  speciesName: string; // scientific name (matches Excel 'species' column)
-  germanName: string;
-  family: string | null;
-};
-
-// Species master data lives in assets/species.json (#183); the seed script
-// only upserts it per id so existing ids stay stable.
-const SPECIES: SpeciesRow[] = speciesJson;
+// Species master data for a fresh database: assets/species.json, derived from
+// the database by scripts/data/export-reference.ts (#234). The seed only
+// upserts it per id so existing ids stay stable.
+const SPECIES = parseSpeciesFile(
+  JSON.parse(readFileSync(path.join(process.cwd(), "assets", "species.json"), "utf8")),
+);
 
 async function main() {
   await assertSeedAllowed({ script: "insert-fish.ts" });

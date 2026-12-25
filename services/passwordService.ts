@@ -163,11 +163,15 @@ export function buildResetEmailHtml(username: string, resetLink: string) {
       `;
 }
 
-export async function initiatePasswordReset(
-  username: string,
-  timestamp: string,
-  email: string,
-) {
+/**
+ * Stores a fresh reset token and mails the link.
+ *
+ * The timestamp is the server clock (#194): a client-supplied value let a
+ * caller pick a date in the future and sidestep the TTL, and a missing value
+ * produced `new Date(undefined)`. If the token cannot be stored, no mail is
+ * sent — a mail with a dead link is worse than an error.
+ */
+export async function initiatePasswordReset(username: string, email: string) {
   const resetToken = createResetToken();
 
   try {
@@ -189,16 +193,14 @@ export async function initiatePasswordReset(
     await prisma.passwordResets.create({
       data: {
         username: username,
-        timestamp: new Date(timestamp),
+        timestamp: new Date(),
         state: "REQUESTED",
         token: resetToken,
       },
     });
   } catch (e) {
-    console.error(
-      "Error while creating password reset entry in DB. Error: ",
-      e,
-    );
+    console.error(`[forgot-password] reset not stored for ${username}:`, e);
+    throw e;
   }
 
   const transporter = createMailerTransporter("forgot-password");
@@ -226,6 +228,67 @@ export async function initiatePasswordReset(
     );
     throw error;
   }
+}
+
+type ForgotPasswordResult = {
+  status: 200 | 400 | 500;
+  body: { message: string };
+};
+
+const FORGOT_PASSWORD_NEUTRAL_MESSAGE =
+  "If an account with this username exists, a reset link has been sent. Please check your emails.";
+
+/**
+ * Decision logic of POST /api/forgot-password (#194). The route handler only
+ * parses the body and wraps the result in a NextResponse.
+ *
+ * Unknown users get the same 200 as known ones so that anonymous callers
+ * cannot enumerate usernames; the difference is one log line. Only genuine
+ * server errors (DB, SMTP) answer 500, and the error itself stays in the log.
+ */
+// Exported for unit tests (see services/passwordService.test.ts, #112).
+export async function handleForgotPassword(
+  username: unknown,
+): Promise<ForgotPasswordResult> {
+  // A missing username must not reach Prisma: `where: { username: undefined }`
+  // drops the filter and matches the first user.
+  if (typeof username !== "string" || username === "") {
+    return { status: 400, body: { message: "Username must not be empty." } };
+  }
+
+  const user = await findUserOrThrow(username);
+
+  if (user.exists === null) {
+    return {
+      status: 500,
+      body: {
+        message:
+          "There was an issue while initiating your password reset. Please try again later.",
+      },
+    };
+  }
+
+  if (!user.exists || user.data === null) {
+    console.info(
+      `[forgot-password] unknown user "${username}" requested a reset; answering neutrally`,
+    );
+    return { status: 200, body: { message: FORGOT_PASSWORD_NEUTRAL_MESSAGE } };
+  }
+
+  try {
+    await initiatePasswordReset(username, user.data.email);
+  } catch {
+    // Already logged by initiatePasswordReset; never echo the error to the client.
+    return {
+      status: 500,
+      body: {
+        message:
+          "There was an issue while initiating your password reset. Please try again later.",
+      },
+    };
+  }
+
+  return { status: 200, body: { message: FORGOT_PASSWORD_NEUTRAL_MESSAGE } };
 }
 
 export async function validateResetToken(token: string) {

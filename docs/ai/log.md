@@ -1,5 +1,107 @@
 # Persistenz-Log
 
+## 2026-12-14 — #242 und #243 umgesetzt: /issue projektlokal, merge-to-master (#242, #243)
+
+* **Update**: `STATE.md` (neuer Eintrag „OpenCode-Tooling projektlokal",
+  Status-Datum auf 2026-12-14), `HANDOFF.md` (neuer Stand-Block: Merge-Backlog
+  als nächster Einsatz des neuen Skills, `npm ci`-Hinweis für diesen Host).
+* **Reason**: Die `/issue`-Pipeline (drei Agents, Skill + State-Skript,
+  Command) ist jetzt Bestandteil des Repos (#242) und läuft damit auf jedem
+  Clone inkl. Dev-VPS. Neu gebaut ist der Skill **merge-to-master** (#243),
+  der Dev→Master-Merge und den interim, dispatch-only Prod-Deploy
+  (`production-deploy.yml`) in sechs Phasen mit einer Owner-Green-Light-Runde
+  begleitet; sobald #144 die Push-Trigger zurückbringt, kollabieren die
+  Phasen 4–6.
+* **Verifikation**: State-Skript aus dem Repo-Pfad (`tmpdir`, `init` →
+  `NEW planning`, Re-Init → `RESUME planning`); merge-to-master live in der
+  Session entdeckt; Trockenlauf der Phasen 1–2 (CI grün am Dev-Head
+  `d3c3417`, Delta 49 Commits, Prod = master = `f98b9f2`, 2 Migrationen);
+  Lint 0 Fehler, Typecheck, 464 Tests grün; Pre-Push-Hook erzwang den
+  Testlauf. Stolperstelle: lokaler Klon auf TS 5.9.2 statt Lockfile-6.0.3 —
+  `npm ci` behob den falschen Typecheck-Fehler.
+* **Commits**: `cf810f1` (#242), `7ce42ad` (#243), gepusht auf `dev`;
+  Knowledge-Nachtrag `0e1f6d4`. Beide Issues noch im selben Zug geschlossen
+  (Implementierung vollständig, Gate grün, keine Sub-Issues).
+
+## 2026-12-11 — #103 und #173 geschlossen, #230 umgesetzt (#103, #173, #230)
+
+* **Update**: `STATE.md` (drei neue Einträge, Stand 2026-12-11), `HANDOFF.md`
+  (Aufgabe 23 korrigiert, neue Aufgabe 24: Alex' Frontend-Restposten),
+  `PITFALLS.md` (react-hooks-Regel und `await`, `min-w-0`, `break-all` in
+  Tabellen, lokale Klone von vor #129), `CONVENTIONS.md` (Seitenlayout mit
+  Sidebar, 375-px-Check, Effects ohne synchrones setState, neue reine Helper),
+  `ARCHITECTURE.md` (`Sidebar`, `lib/`-Überschrift, drei neue lib-Module),
+  `HISTORY.md` (zwei überholte Einträge).
+* **Reason**: Drilldown (#103) und Lint-Altlasten (#173) erledigt und
+  geschlossen; Handy-Layout (#230) im Code fertig, Test auf einem echten Handy
+  steht aus. Zwei Abweichungen beobachtet: Armins Strang ist zugewiesen, und
+  `lib/` ist seit #97 nicht mehr server-only.
+* **Verifikation**: CI-Run zu `f5addff` grün. Lint 0 Fehler, Typecheck, 464
+  Tests. Jeder Zwischen-Commit (`640d1ff`, `2205ced`) einzeln im Worktree grün.
+  Browser bei 375 px: alle 5 Seiten exakt 375 px breit. Rauchtest gegen
+  `clx_smoke` (Demo-Seed). `okf-check` nicht verfügbar (liegt nur in
+  `~/svn/georg`).
+
+## 2026-12-01 — #174 geschlossen (#174)
+
+* **Update**: `HANDOFF.md` (Aufgabe 21: #174 und #175 zu, TypeScript 7 bewusst
+  zurückgestellt).
+* **Reason**: Der #174-Rest ist gepusht und auf Dev deployt, alle
+  Akzeptanzkriterien sind erfüllt.
+* **Verifikation**: CI-Run 46638453125 grün (Node 24, 31 Testdateien),
+  Deploy-Run 46638580979 grün (Release `4fd61f9`, Health-Check ok), Dev
+  antwortet mit 200.
+
+## 2026-12-01 — #174-Rest: lucide 1.x, eslint 10, TypeScript 6.0, Audit 0 Funde (#174)
+
+* **Update**: `HANDOFF.md` (Aufgabe 21: #174-Rest umgesetzt, TypeScript 7 offen),
+  `PITFALLS.md` (drei eslint-Plugin-Overrides, `typescript` auf `~6.0.3`),
+  `STATE.md` (Audit-Bilanz 0 Funde).
+* **Reason**: Die drei Majors aus #174 sind geprüft. eslint 10 und lucide 1.x
+  ließen sich umsetzen, TypeScript 7 scheitert an typescript-eslint. Dazu kam am
+  selben Tag ein critical-Advisory für cross-spawn.
+* **Verifikation**: Plugin-Probe unter eslint 9 und 10 mit identischen Treffern
+  (jetzt als Test `eslint.config.test.ts`, rot ohne `nextVitals`), dieselben
+  130 Dateien und 12 Warnungen. Lucide-SVGs für 0.577 und 1.85 per
+  react-dom/server verglichen: 20 von 25 gleich, 3 nur mit Alias-Klassen, 2
+  leicht neu gezeichnet. TS 7 in einer Wegwerf-Kopie: tsc und build grün, Lint
+  bricht ab. Gates: lint 0 Fehler, typecheck, 450 Tests, build, npm@10 ci ohne
+  ERESOLVE, `npm audit` 0.
+
+## 2026-11-30 — #175 geschlossen, #174 auf Dev deployt (#174, #175)
+
+* **Update**: `HANDOFF.md` (Aufgabe 21 auf den gepushten Stand, #175 und #218
+  zu), `PITFALLS.md` (Änderungen an `deploy-dev.yml` wirken erst nach dem Merge
+  nach `master`).
+* **Reason**: Der Deploy-Run zu `1341693` baute trotz der Umstellung noch auf
+  Node 20, weil `workflow_run` die Workflow-Datei vom Default-Branch nimmt.
+* **Verifikation**: CI-Run 46475818594 grün auf Node 24.22.3, Deploy-Run
+  46476075833 grün (Release `1341693`, Health-Check ok, `npm ci` holt xlsx vom
+  CDN), `https://catchlogx.graf.priv.at` antwortet mit 200.
+
+## 2026-11-30 — Dependency-Upgrades #174 (Sicherheit) und #175 (Angleichung)
+
+* **Update**: `DECISIONS.md` (neu: xlsx kommt vom SheetJS-CDN), `PITFALLS.md`
+  (gezielte `overrides` für next-auth, exceljs und @prisma/config; npm 12 und
+  `allow-remote`), `HANDOFF.md` (Aufgabe 21 auf den Reststand), `STATE.md`
+  (Audit-Bilanz).
+* **Reason**: xlsx 0.18.5 (CVE-2023-30533 im Upload-Lesepfad) und nodemailer 7
+  waren high. Dependabot-PR #218 scheiterte am Prisma-6.19-Bytes-Typ, die CI lief
+  auf dem EOL-Node 20. Beim Umsetzen kamen drei Befunde dazu, die nicht in #174
+  standen: npm 12 verweigert URL-Abhängigkeiten, next-auth blockiert nodemailer 10
+  per Peer, und Prisma 6.19.3 bringt neue highs über `@prisma/config` mit.
+* **Verifikation**: 399 Tests, Typecheck, Lint (0 Fehler), `npm run build`,
+  `npm ci` unter npm 10 und 12, `npm audit` 0 high. Datei-Smoke über 14
+  Lieferungen vor/nach identisch, Reset-Mail über einen lokalen SMTP-Sink,
+  App-Smoke auf einer Wegwerf-DB (Upload, Download, Duplikat, Template).
+
+## 2026-11-16 — #194 und #182 gepusht und geschlossen (#194)
+
+* **Update**: `HANDOFF.md` (#194-Absatz: Freigabe durch Georg am 2026-11-13,
+  gepusht als `5d648ca`, Issue zu; offen bleibt nur der Mail-Beleg auf Dev).
+* **Reason**: Der Absatz nannte die Freigabe noch als Voraussetzung für den Push.
+* **Verifikation**: Push `f98b9f2..5d648ca`, Pre-Push-Gate grün (391 Tests).
+
 ## 2026-11-15 — Status-Spalte bei Imports entfernt (#225)
 
 * **Update**: `STATE.md` (Eintrag zu #225).

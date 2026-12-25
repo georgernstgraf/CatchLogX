@@ -449,7 +449,7 @@ database whose `samplings` still carry rows (P3018/P3009, see §2 and
    <CatchLogX-Data>/should_work A B G K L N_O_P R T W_Y_Z` — one request per
    file, each row count asserted against the table in "Scope". `--probe`
    asserts the rejection of the blocked ones (`--probe … D E_F I S`).
-   The import needs a `SUPER_ADMIN` session; the window creates a temporary
+   The import needs an `ADMIN` session; the window creates a temporary
    account for it and deletes it in step 12 (`CatchLogX-Data` holds no
    credentials, and the researchers' accounts are theirs).
 10. **Read-only role and the SQL page**: `KEEP_PASSWORD=1

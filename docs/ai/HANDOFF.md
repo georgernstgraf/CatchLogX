@@ -3,13 +3,66 @@ type: Handoff
 title: Handoff
 description: Offene Aufgaben fuer die naechste Session.
 tags: [catchlogx, handoff]
-generated: { by: opencode/knowledge-persistence, at: 2026-11-15T18:05:00Z }
+generated: { by: opencode/knowledge-persistence, at: 2026-12-14T16:58:18Z }
 status: stable
 ---
 
 # Handoff
 
 Offene Aufgaben für die nächste Session.
+
+**Stand 2026-12-14 (OpenCode-Tooling #242/#243):** `/issue` ist jetzt
+projektlokal im Repo (Agents `.opencode/agents/issue-*.md`, Skill
+`.opencode/skills/issue-pipeline/`, Command `.opencode/commands/issue.md`) und
+läuft damit auch auf Clones ohne globales OpenCode-Config (Dev-VPS, User
+`catchlogx`). Neu gebaut: der Skill **merge-to-master** (`.opencode/skills/
+merge-to-master/`) für Dev→Master-Merge plus interim Prod-Deploy. **Nächster
+konkreter Einsatz:** `dev` liegt **49 Commits** vor `master`/Prod (Prod =
+`f98b9f2` vom 15.11., 2 Migrationen ausstehend: `remove_super_admin`,
+`import_identity`) — den Skill laufen lassen, sobald Georg freigibt. Vorher
+auf diesem Host: `npm ci` (node_modules war auf TS 5.9.2, Lockfile verlangt
+6.0.3 — sonst rote lokale Typechecks obwohl CI grün).
+
+**Stand 2026-11-19 (Import-Vertrag als Epic #236 aufgesetzt):** Der Zielzustand ist als ADR
+festgehalten (`DECISIONS.md`, 2026-11-19): **Code spezifiziert, DB konfiguriert, Vorlage/Legend
+sind generierte Artefakte.** Reihenfolge für die Umsetzung: **#231** (Bug — die Validierung liest
+die Wertelisten aus der *hochgeladenen* Datei; `readLists` hat genau einen Produktionsaufrufer,
+`services/uploadService.ts:437`) → **#232** (Spaltenkatalog im Code, per Paritätstest an Schema und
+Vorlage gebunden) → **#233** (Flussnamen `assets/river_name.json` → DB) → **#205** (Listenautorität,
+hart vs. weich) → **#185** (Vorlage aus dem Katalog) → **#154** (Nutzertexte, Formulierung offen).
+**Entschieden und nicht neu zu diskutieren:** keine generische Vokabel-Tabelle (das Schema führt
+`method`/`assessment`/`typeOfStrip` als `String?`); `assets/species.json` **bleibt** als abgeleitete
+Bootstrap-Zweitwahrheit (#234); `river_name` und Fachvokabular werden **weich** geprüft (Warnung,
+keine Ablehnung), `species` hart. **Offene Entscheidungen:** `reader_id`/`memory_id` entfernen oder
+persistieren (heute geprüft und nirgends gespeichert), Legend-Sprache EN vs. DE-Beilage, und ob
+`Black Sea`/`Salzach/Sur`/`Eckartsau Bundesforste` in der Flussliste bleiben. **Ticket-Landschaft
+(2026-11-19 umsortiert):** #206 ist nach `CatchLogX-Data#8` übernommen und geschlossen, #207
+(Juni-23-Lieferung) nach **`CatchLogX-Data#9`** und dort **nur Lena** zugewiesen, #208 läuft
+eigenständig bei Dominic, #231 hat Dominic als Vergabe-Owner. **#200 ist geschlossen** — der Cutover
+ist technisch durch, #205 hängt jetzt als Sub-Issue unter #236, und der Daten-Nachlauf steht
+vollständig im Datenrepo (#7, #8, #9).
+
+**Stand 2026-11-16 (Institut-Fileserver als primäres Backup-Ziel angebunden, #86):** Der
+Lauf hat jetzt **zwei** Off-site-Ziele. Auf `//serverhome.boku.ac.at/DATAHOME/home/ihyam_catchlogx`
+(SMB, Konto `ihyam_catchlogx`, 20 GB) liegt `<stamp>-boku.tar.zst` — `db.dump`,
+`db.dump.list`, `rowcounts.txt`, `SHA256SUMS` **plus `env.plaintext` im Klartext**, also ein
+ohne `age`-Key vollständig restorierbarer Satz. Auf die VPS geht unverändert
+`<stamp>.tar.zst` mit `env.age`. Der Share wird **nur für das Sync-Fenster** gemountet
+(`/run/catchlogx-boku`, `tmpfiles.d`, zwei feste Wrapper als einzige sudo-Ausnahme für
+`clxadmin`), per `trap` auf `EXIT`/`INT`/`TERM` abgebaut und auf dem Drive selbst rotiert
+(12 tägliche + 12 Monatserste, paarweises Löschen, Freiplatz-Prüfung vorab). **Verifiziert
+am 2026-11-16:** zwei echte Läufe grün (`20261116T164857Z`, `20261116T165014Z`; je 19 MB,
+`sha256sum -c` auf dem Share OK, `pg_restore --list` = 105 Einträge, `env.plaintext` mit
+allen 8 Schlüsseln, Mount danach weg, `status` zeigt den neuen Block); Fehlerpfad eigens
+getestet (falscher `SMB_SUBDIR` → Lauf rot, **Mount abgebaut**) — dabei einen echten Bug
+gefunden und behoben: `umount_boku` hing an einer Shell-Variable, die in der
+Kommando-Substitution nie im Elternprozess ankam (`3b9e005`), der Wrapper ist jetzt
+idempotent. **Entscheidung in `DECISIONS.md` (2026-11-16) bewusst akzeptiert:** die
+Produktions-Secrets liegen im Klartext im Lesekreis der OE, und ein abgelöstes Passwort
+bleibt bis zu einem Jahr lesbar (12 Monatserste). Offen ist nur noch die Beobachtung:
+die Drive-Rotation greift erst mit dem zweiten Tag, und die Monatsprobe
+(`catchlogx-backup-probe.timer`, 1. des Monats) läuft weiter gegen den **lokalen** Satz —
+ein Restore-Test direkt aus dem Drive-Archiv ist noch nicht automatisiert.
 
 **Stand 2026-11-15 (Docker-Reste abgeräumt, #220, Issue geschlossen):** Beide Hosts sind
 container-frei, soweit CatchLogX betroffen ist. **Prod** (`141.244.222.191`): die sechs
@@ -241,8 +294,18 @@ nachdem Gmail eine Testmail mit `dkim=pass`/`spf=pass`/`dmarc=pass` in den
 Posteingang gelegt hatte. **Der DKIM-Privatschlüssel ist gesichert**
 (`pass show claw/dkim-clx-private`, privater SVN-Store r7808, verschlüsselt auf
 `EC23CFDFDDA530BD`; Restore-Anleitung in `deploy/vps/mail/README.md`).
-**Offen:** Schüler-Aufgabe #194 (App-Seite: Reset-/Reject-Mail belegen,
-Fehlerbehandlung, `timestamp`-Robustheit in `POST /api/forgot-password`).
+**Stand 2026-11-16 (#194, gepusht `5d648ca`, Issue geschlossen, Jakob):** `POST /api/forgot-password`
+ist ein dünner Adapter um `handleForgotPassword()` in `services/passwordService.ts`.
+Verhaltensänderungen, **von Georg in #194 am 2026-11-13 freigegeben**: unbekannter
+Benutzer bekommt **200 mit neutraler Meldung** statt 404 „User not found.“ (keine
+Enumeration, eine `console.info`-Zeile unterscheidet im Log); der Reset-Zeitstempel ist
+die **Server-Uhr**, der Client-`timestamp` wird ignoriert (fehlender Wert ergab vorher
+`new Date(undefined)` → verschluckter Prisma-Fehler → Mail mit totem Link; ein Zukunftswert
+hebelte die 10-Minuten-Grenze aus); scheitert das Speichern des Tokens, geht **keine Mail**
+raus (500); Mail-/DB-Fehler gehen nicht mehr als `error_message` an den Client.
+**Offen (Nachtrag, Issue trotzdem zu):** Reset- und Reject-Mail auf Dev belegen
+(`journalctl --user -u catchlogx.service | grep -E "forgot-password|admin-reject-upload"`),
+Beleg als Kommentar in #194.
 
 **Stand 2026-11-10 (Off-site-Transport, #192):** Der Off-site-Weg des
 Prod-Backups läuft nicht mehr über den nginx-PUT-Endpoint, sondern über
@@ -370,11 +433,12 @@ selbst, 86 MB). Kein TLS für Postgres (Entscheidung, nicht vergessen). Aufgesch
 `prisma migrate deploy` und Ersatz für die heute mitgenutzten reservierten
 Superuser-Slots.
 
-1. [ ] **DHCP-Pool-Ausschluss für `141.244.222.191`** (Martin / BOKU-IT). Der Host
-   konfiguriert sich zwar selbst statisch, aber solange die Adresse im Pool liegt,
-   kann ein anderes Gerät sie bekommen → Adresskonflikt. Gleichzeitig melden, dass
-   `.9` am 2026-10-27 **versehentlich** belegt war und wieder freigegeben ist.
-   Bis dahin: bei Verbindungsproblemen zuerst `ip -br a` auf der Maschine prüfen.
+1. [ ] **DHCP-Pool-Ausschluss für `141.244.222.191`** (Martin / BOKU-IT) — jetzt
+   getrackt in **#229**. Der Host konfiguriert sich zwar selbst statisch, aber solange
+   die Adresse im Pool liegt, kann ein anderes Gerät sie bekommen → Adresskonflikt.
+   Gleichzeitig melden, dass `.9` am 2026-10-27 **versehentlich** belegt war und wieder
+   freigegeben ist. Bis dahin: bei Verbindungsproblemen zuerst `ip -br a` auf der
+   Maschine prüfen.
 2. [ ] **#144 Gated Deploy-Pipeline** (nächster Code-Schritt): Prod-Deploy-Workflow
    `deploy-prod.yml` nach dem Muster von `deploy-dev.yml` (#178), gated auf `test` +
    `migration-drift`, `master`-Trigger, eigene Concurrency-Group
@@ -423,20 +487,22 @@ Superuser-Slots.
     (verifiziert), `root` behält den Passwort-Login **auf der Konsole** als
     Break-Glass — nicht weg-härten. **Issue geschlossen (#222):** der Zugang ist
     der in `DECISIONS.md` (2026-10-16) sanktionierte Weg, kein Tunnel; offen bleibt
-    nur die formale Antwort von BOKU-IT auf die allgemeine Wartungsanfrage.
+    nur die formale Antwort von BOKU-IT auf die allgemeine Wartungsanfrage — getrackt
+    in **#229**.
 11. [x] **Docker-Reste auf Prod abräumen (#220)** — **erledigt 2026-11-15** (oberster Block):
     Pakete gepurged, Container/Volumes/Images/`/var/lib/{docker,containerd}` weg, `docker0` +
     iptables geflusht, Blacklist-Eintrag gestrichen, `docker-compose.prod.yml` gelöscht, Dev
     analog (nur der Rootless-Store). Der Rückfallweg `clx_pgdata` ist **bewusst verworfen**,
     Belege: Nachtarchiv `20261115T023818Z` (Host + offsite) und der neu offsite gesicherte
     Satz `cutover-20261018T085752Z` für die MinIO-Objekte.
-12. [ ] **#122 Restposten**: Backup-Routine läuft seit 2026-10-27 (#86, siehe oben) —
-    offen bleibt das **Institut-Fileserver-Ziel** aus dem Issue (Pfad + Protokoll von
-    Martin/Lena); bis dahin spiegelt die VPS. Entscheidung zum Vorgänger-Runner
-    `catchlogx-server` umsetzen (er ist weiter der einzige Prod-Pfad). Nebenbefund
-    2026-10-27: auf dem Host lauscht ein **snap-Prometheus auf `*:9090`** (scrapt nur
-    sich selbst, 86 MB TSDB, ohne Auth erreichbar) und `ufw` ist installiert, aber
-    **inaktiv** — beides bei der Härtung entsorgen bzw. auf `127.0.0.1` binden.
+12. [x] **#122 Restposten** — **#122 am 2026-11-16 geschlossen** (Checkliste abgearbeitet,
+    Mapping-Kommentar im Issue). Die Reste liegen jetzt bei eigenen Tickets: das
+    **Institut-Fileserver-Ziel** ist am 2026-11-16 **angebunden** (oberster Block,
+    #86 geschlossen), der Vorgänger-Runner
+    `catchlogx-server` als einziger Prod-Pfad bei **#144**, und die zwei externen
+    Posten (DHCP-Reservierung, formale Wartungszusage) bei **#229**. Der Nebenbefund
+    vom 2026-10-27 ist erledigt: der snap-Prometheus ist entfernt (`*:9090` zu), `ufw`
+    bleibt bewusst inaktiv (`DECISIONS.md`: die BOKU-Grenze filtert bereits).
 13. [ ] **#165 TLS vor Port 80** — seit #164 läuft der öffentliche Verkehr über
     HTTP; Login-Passwörter sind im BOKUnet im Klartext. Zertifikatsweg mit der OE
     klären, `:80`→`https` umleiten, `NEXT_PUBLIC_APP_URL` umstellen (Rebuild) und
@@ -513,14 +579,45 @@ Superuser-Slots.
     Fehlermeldung an der Oberfläche prüfen, bevor #121/#153 als erledigt gelten.
 
 
-21. [ ] **#174 Stufe 3 — Entscheidungen stehen, Umsetzung offen** (reisefertig,
-    2026-11-15): **xlsx → CDN-Pin** `https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz`
-    (Variante A; Rückfall A′ = Tarball unter `vendor/` + `file:`-Referenz). Danach ist
-    xlsx für Dependabot/Audit unsichtbar → Version manuell prüfen. **nodemailer
-    7.0.13 → 10.5.0** (räumt 3 der 4 high), Verifikation per echtem Reset-Mailversuch
-    auf Dev. **exceljs** bleibt gepinnt (Downgrade-Vorschlag 3.4.0 abgelehnt), optional
-    `overrides` auf `uuid ^11.1.1`. Ablauf, Gates und Begründung im Kommentar von #174;
-    danach erwartet `npm audit` 0 critical / 0 high. Prod-Deploy nötig (Runtime-Dep).
+21. [ ] **#174 und #175 geschlossen (2026-12-01), Restpunkte unten**: auf `dev` gepusht und
+    deployt (Release `1341693`, CI-Run 46475818594 auf Node 24.22.3 grün,
+    Deploy-Run 46476075833 grün). Drin: xlsx per CDN auf 0.20.3 (`faf06e4`,
+    `.npmrc` `allow-remote=root`), nodemailer 10 (`2f7430e`), uuid-Override für
+    exceljs (`4a97037`), der Stand aus Dependabot-PR #218 plus FileBlob-Typfix
+    (`c7986d2`), CI auf Node 24 (`1a6c6ab`), `deploy-dev.yml` auf Node 22
+    (`1341693`). #175 und #218 sind geschlossen. Seit 2026-12-01 meldet
+    `npm audit` **0 Funde** (siehe #174-Rest unten).
+    Offen:
+    - **Prod-Deploy** (Runtime-Deps xlsx, nodemailer, next, react, prisma): Release-PR
+      `dev` → `master`, `cdn.sheetjs.com` muss vom `boku`-Runner erreichbar bleiben.
+      Der PR nimmt alles mit, was auf `dev` liegt (am 2026-11-30: 29 Commits, auch
+      #98, #157, #208, #228, #237, #238 und Georgs Backup-Arbeit #86) — mit Georg
+      abstimmen.
+    - **`deploy-dev.yml` wirkt erst nach dem Merge**: Auf `dev` baut er auf Node 22
+      wie die Laufzeit auf `claw` (`/usr/bin/node` v22.23.3). Ein `workflow_run`-
+      Workflow läuft aber in der Fassung des Default-Branches `master`, der
+      Deploy-Run vom 2026-11-30 baute deshalb noch auf Node 20 (mit
+      `EBADENGINE`-Warnung für vitest 5.1.2, ohne Folgen). Auf 24 erst, wenn `claw`
+      und die Prod-Laufzeit (`node-v22.23.3`) mitziehen.
+    - **Reset-Mail auf Dev belegen**: temporärer Nutzer mit eigener Adresse, danach
+      löschen — Dev trägt Prod-Daten mit echten Nutzer-Mails. Jakob hat keinen
+      App-Account auf Dev (nur SSH als `catchlogx`), deshalb wartet der Test auf
+      Georg: entweder ein persönlicher Account für Jakob (dann reicht
+      `POST /api/forgot-password` mit dessen Username) oder Georg testet selbst.
+    - **#174-Rest (2026-12-01, gepusht, Dev-Release `4fd61f9`, Issue geschlossen)**:
+      lucide-react 1.85 (`4e45d5f`),
+      eslint 10 mit drei Plugin-Overrides und Wächtertest `eslint.config.test.ts`
+      (`ef51485`), TypeScript 6.0 (`d67295a`), cross-spawn 7.1.2 (`30d3c25`, das
+      critical-Advisory GHSA-ghv9-86vm-4v8m erschien am 2026-12-01 und betraf auch
+      den gepushten Stand), typescript-eslint 8.74 und minimatch 11 (`b302143`).
+      Damit meldet `npm audit` 0 Funde. **Bewusst zurückgestellt (Jakob, 2026-12-01):
+      TypeScript 7.** typescript-eslint
+      8.74 bricht mit „does not support TS 7.0“ ab (typescript-eslint#10940).
+      `tsc` 7.0.2 und `next build` laufen mit unserem Code fehlerfrei. Umstellen,
+      sobald typescript-eslint TS 7 unterstützt. Bis dahin bleibt `typescript`
+      auf `~6.0.3`.
+    - Klein: Die Runs warnen „Node.js 20 is deprecated“ für `actions/checkout@v4`
+      und `actions/setup-node@v4` (Laufzeit der Actions, nicht unsere Node-Version).
 
 22. [ ] **`systemd-networkd-wait-online` endet in `failed` (beobachtet 2026-11-15, #220-Reboot)**:
     der Boot ist mit 34,8 s (Userspace 19,1 s) in Ordnung, aber die Unit läuft nach dem
@@ -534,10 +631,25 @@ Superuser-Slots.
 23. [ ] **Repo-Zugänge nach Armins Ausscheiden** (2026-11-15, #226): `@Zdroba-Fisteag`
     ist noch **Collaborator** auf `georgernstgraf/CatchLogX`, obwohl er aus dem Projekt
     ausgeschieden ist und keinen Commit beigetragen hat. Entziehen oder bewusst behalten —
-    Entscheidung offen. Sein Themenstrang (Abfrage-UI/Visualisierung/KI: #154, #103, #97,
-    #90, #85) ist laut `docs/Themenstellungen.md` unbesetzt und trägt `diplomarbeit`
-    ohne Assignee.
+    Entscheidung offen. Sein Themenstrang (Abfrage-UI/Visualisierung/KI) ist **nicht mehr
+    unbesetzt** (beobachtet 2026-12-11 per `gh issue list --assignee evictedI`): #154,
+    #90 und #85 sind Alex (`@evictedI`) zugewiesen, #103 ist erledigt, #97 hat Dominic
+    erledigt. `docs/Themenstellungen.md` (Snapshot 2026-11-19) führt den Strang noch als
+    unbesetzt und #173 unter Jakob. Das ist ein Snapshot, die Wahrheit steht in den
+    Issues; beim nächsten Triage-Update nachziehen.
+
+24. [ ] **Alex (`@evictedI`): Frontend-Restposten (2026-12-11)**
+    - **#230:** im Code erledigt (`be11720`), im Browser bei 375 px geprüft. Offen ist der
+      von Georg erbetene Test auf einem echten Handy gegen `catchlogx.graf.priv.at`.
+      Danach schließen.
+    - **#154 (FAQ):** Der erste Eintrag (camelCase-Quoting, Postgres-Fehler `42703`) ist
+      unabhängig umsetzbar. Mit Georg klären: `/faq`-Seite oder Sidebar-Abschnitt, und ob
+      auf den Spaltenkatalog #232 gewartet wird (Kommentar 2026-11-19 im Issue).
+    - **#90:** trägt `needs-clarification`, also nicht bauen, erst mit der BOKU klären.
+    - **#85:** Body leer, nur Lenas Datei `04_Fisch_GewichtLänge_MERI.xlsx` angehängt.
+      Klären, ob ein Upload unter Admin → „Template Files" schon genügt.
 
 Kontext: Das Epic #125 bleibt offen, solange `CatchLogX-Data#2` offen ist. Vom
 Produktions-Upgrade-Pfad #137–#153 sind #138–#143 und #150/#152 erledigt; offen
-sind #144 (gated Pipeline), #153 (Data-Access-Seite) und #145 (Wissensbasis).
+sind #144 (gated Pipeline) und #153 (Data-Access-Seite). #145 ist mit dem Cutover
+überholt und geschlossen (#222).

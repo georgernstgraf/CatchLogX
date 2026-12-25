@@ -1,16 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAuth } from "@/lib/auth-middleware";
+import { withAuth } from "@/lib/auth-middleware";
+import type { SessionData } from "@/lib/session";
 import { listImports } from "@/services/importService";
 
 /** Lists the caller's own imports, newest first (#202). */
-export async function GET(request: NextRequest) {
-  const authResult = await requireAuth(request);
-  if (authResult instanceof NextResponse) {
-    return authResult;
-  }
-
+export const GET = withAuth(async (
+  request: NextRequest,
+  sessionData: SessionData,
+) => {
   try {
-    const imports = await listImports({ userId: authResult.user.id });
+    const imports = await listImports({ userId: sessionData.user.id });
     return NextResponse.json({ imports }, { status: 200 });
   } catch (error) {
     console.error("[upload/my] Failed to fetch imports:", error);
@@ -19,4 +18,4 @@ export async function GET(request: NextRequest) {
       { status: 500 },
     );
   }
-}
+});

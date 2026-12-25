@@ -5,7 +5,7 @@ type DevUser = {
   username: string;
   password: string;
   email: string;
-  role: "SUPER_ADMIN" | "VIEWER";
+  role: "ADMIN" | "VIEWER";
 };
 
 /**
@@ -17,7 +17,7 @@ const DEV_USERS: DevUser[] = [
     username: "admin",
     password: "admin",
     email: "admin@testmail.com",
-    role: "SUPER_ADMIN",
+    role: "ADMIN",
   },
   {
     username: "user1",

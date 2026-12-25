@@ -1,8 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionUser, SessionData } from "@/lib/session";
 
-const ADMIN_ROLES = new Set(["ADMIN", "SUPER_ADMIN"]);
-
 /**
  * Middleware to protect API routes that require admin authentication
  * Usage: Import this function and call it at the beginning of your admin API route handlers
@@ -23,8 +21,8 @@ export async function requireAdminAuth(
     return NextResponse.json({ error: "Account is inactive" }, { status: 403 });
   }
 
-  // Check if user has ADMIN or SUPER_ADMIN role
-  if (!ADMIN_ROLES.has(sessionData.user.role)) {
+  // Check if user has ADMIN role
+  if (sessionData.user.role !== "ADMIN") {
     return NextResponse.json(
       { error: "Admin access required" },
       { status: 403 },

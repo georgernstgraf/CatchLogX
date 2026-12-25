@@ -1,14 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import bcrypt from "bcrypt";
-import { requireAuth } from "@/lib/auth-middleware";
+import { withAuth } from "@/lib/auth-middleware";
+import type { SessionData } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 
-export async function POST(request: NextRequest) {
-  const authResult = await requireAuth(request);
-  if (authResult instanceof NextResponse) {
-    return authResult;
-  }
-
+export const POST = withAuth(async (
+  request: NextRequest,
+  sessionData: SessionData,
+) => {
   try {
     const { currentPassword, newPassword, confirmPassword } =
       await request.json();
@@ -35,7 +34,7 @@ export async function POST(request: NextRequest) {
     }
 
     const user = await prisma.user.findUnique({
-      where: { id: authResult.user.id },
+      where: { id: sessionData.user.id },
       select: {
         id: true,
         hashedPassword: true,
@@ -87,4 +86,4 @@ export async function POST(request: NextRequest) {
       { status: 500 },
     );
   }
-}
+});

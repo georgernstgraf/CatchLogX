@@ -1,17 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAdminAuth } from "@/lib/admin-middleware";
+import { withAdminAuth } from "@/lib/admin-middleware";
+import type { SessionData } from "@/lib/session";
 import { updateUser, deleteUser } from "@/services/adminService";
 
-export async function PATCH(
+export const PATCH = withAdminAuth(async (
   request: NextRequest,
+  sessionData: SessionData,
   context: { params: Promise<{ id: string }> },
-) {
-  const authResult = await requireAdminAuth(request);
-  if (authResult instanceof NextResponse) {
-    return authResult;
-  }
-  const sessionData = authResult;
-
+) => {
   try {
     const { id } = await context.params;
     const body = await request.json();
@@ -50,18 +46,13 @@ export async function PATCH(
       { status: 500 },
     );
   }
-}
+});
 
-export async function DELETE(
+export const DELETE = withAdminAuth(async (
   request: NextRequest,
+  sessionData: SessionData,
   context: { params: Promise<{ id: string }> },
-) {
-  const authResult = await requireAdminAuth(request);
-  if (authResult instanceof NextResponse) {
-    return authResult;
-  }
-  const sessionData = authResult;
-
+) => {
   try {
     const { id } = await context.params;
 
@@ -89,4 +80,4 @@ export async function DELETE(
       { status: 500 },
     );
   }
-}
+});

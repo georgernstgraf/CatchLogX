@@ -56,14 +56,11 @@ describe("requireAdminAuth", () => {
     });
   });
 
-  it.each(["ADMIN", "SUPER_ADMIN"] as const)(
-    "returns the session for %s",
-    async (role) => {
-      const data = session(role);
-      vi.mocked(getSessionUser).mockResolvedValue(data);
-      expect(await requireAdminAuth(request)).toBe(data);
-    },
-  );
+  it("returns the session for ADMIN", async () => {
+    const data = session("ADMIN");
+    vi.mocked(getSessionUser).mockResolvedValue(data);
+    expect(await requireAdminAuth(request)).toBe(data);
+  });
 });
 
 describe("withAdminAuth", () => {

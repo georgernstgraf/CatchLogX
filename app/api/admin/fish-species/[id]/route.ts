@@ -1,21 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAdminAuth } from "@/lib/admin-middleware";
+import { withAdminAuth } from "@/lib/admin-middleware";
+import type { SessionData } from "@/lib/session";
 import {
   deleteFishSpecies,
   updateFishSpecies,
   type UpdateFishSpeciesInput,
 } from "@/services/fishSpeciesService";
 
-/** Renames or re-describes a fish species. */
-export async function PATCH(
+/** Updates a fish species; renames it only while no catch uses it (#228). */
+export const PATCH = withAdminAuth(async (
   request: NextRequest,
+  _sessionData: SessionData,
   context: { params: Promise<{ id: string }> },
-) {
-  const authResult = await requireAdminAuth(request);
-  if (authResult instanceof NextResponse) {
-    return authResult;
-  }
-
+) => {
   try {
     const { id: rawId } = await context.params;
     const id = Number(rawId);
@@ -62,6 +59,17 @@ export async function PATCH(
       );
     }
 
+    if (result.latinNameLocked) {
+      const catchCount = result.catchCount;
+      return NextResponse.json(
+        {
+          error: `Scientific name is fixed: species is used by ${catchCount} catch${catchCount === 1 ? "" : "es"}`,
+          catchCount,
+        },
+        { status: 409 },
+      );
+    }
+
     return NextResponse.json({ species: result.species }, { status: 200 });
   } catch (error) {
     console.error("[ADMIN] Error updating fish species:", error);
@@ -70,18 +78,14 @@ export async function PATCH(
       { status: 500 },
     );
   }
-}
+});
 
 /** Deletes a fish species, unless catches still reference it. */
-export async function DELETE(
+export const DELETE = withAdminAuth(async (
   request: NextRequest,
+  _sessionData: SessionData,
   context: { params: Promise<{ id: string }> },
-) {
-  const authResult = await requireAdminAuth(request);
-  if (authResult instanceof NextResponse) {
-    return authResult;
-  }
-
+) => {
   try {
     const { id: rawId } = await context.params;
     const id = Number(rawId);
@@ -126,4 +130,4 @@ export async function DELETE(
       { status: 500 },
     );
   }
-}
+});

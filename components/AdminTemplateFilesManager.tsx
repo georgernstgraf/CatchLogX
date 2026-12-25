@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Download, Eye, EyeOff, Trash2, Upload } from "lucide-react";
 import {
   deleteTemplateFile,
@@ -44,28 +44,34 @@ const AdminTemplateFilesManager = () => {
   const [templateFiles, setTemplateFiles] = useState<TemplateFileRecord[]>([]);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [isUploading, setIsUploading] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
+  // true from the start: the first load begins right after mount (#173).
+  const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState("");
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Fetches the list and applies the outcome. State is only set in promise
+  // callbacks, so the mount effect can call it (react-hooks/set-state-in-effect).
+  const fetchAndApplyFiles = useCallback(
+    () =>
+      fetchTemplateFiles({ includeHidden: true })
+        .then((files) => setTemplateFiles(files))
+        .catch((error) => {
+          console.error("Could not load template files:", error);
+          setErrorMessage("Template files could not be loaded.");
+        })
+        .finally(() => setIsLoading(false)),
+    [],
+  );
 
   const loadFiles = async () => {
     setIsLoading(true);
     setErrorMessage("");
-
-    try {
-      const files = await fetchTemplateFiles({ includeHidden: true });
-      setTemplateFiles(files);
-    } catch (error) {
-      console.error("Could not load template files:", error);
-      setErrorMessage("Template files could not be loaded.");
-    } finally {
-      setIsLoading(false);
-    }
+    await fetchAndApplyFiles();
   };
 
   useEffect(() => {
-    loadFiles();
-  }, []);
+    fetchAndApplyFiles();
+  }, [fetchAndApplyFiles]);
 
   const visibleCount = useMemo(
     () => templateFiles.filter((file) => file.isVisible).length,
