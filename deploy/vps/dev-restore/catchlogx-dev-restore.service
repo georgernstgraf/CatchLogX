@@ -1,0 +1,21 @@
+# User unit: install as ~catchlogx/.config/systemd/user/catchlogx-dev-restore.service
+# (`systemctl --user daemon-reload` as catchlogx), start it once by hand in a
+# quiet window, and only then enable the timer — see
+# deploy/vps/dev-restore/README.md, "Automatic nightly restore (#248)".
+[Unit]
+Description=Nightly CatchLogX dev re-seed from the newest production backup
+Documentation=https://github.com/georgernstgraf/CatchLogX/tree/dev/deploy/vps/dev-restore
+# No OnFailure= alert unit on purpose: there is none on this host, and the
+# script sends its own single mail plus the error marker (#248).
+
+[Service]
+Type=oneshot
+ExecStart=%h/catchlogx-dev-restore.sh --auto
+# Optional override for the failure mail (MAIL_TO, MAIL_FROM, SENDMAIL). The
+# script has defaults; a missing file is fine.
+EnvironmentFile=-%h/.config/catchlogx-dev-restore/env
+Nice=10
+IOSchedulingClass=best-effort
+# A restore is about a minute. The ceiling covers the lock wait (1800 s in the
+# script), the data import, the migration and the health polling.
+TimeoutStartSec=1h

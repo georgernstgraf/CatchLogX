@@ -1,64 +1,126 @@
-# Dev re-seed on `claw` (#188)
+# Dev re-seed on `claw` (#188, nightly since #248)
 
 `catchlogx-dev-restore.sh` wipes the dev database `clx` and restores the newest
-production backup into it. It is a **manual tool** — there is no timer. The dev
-instance works on real production data after a run; student experiments from
-before the run are gone (that is the point).
+**complete** production backup into it. A user timer under `catchlogx` runs it
+nightly in the window 04:00–06:00 UTC (`--auto`); a manual run outside the
+window works exactly as before. The dev instance works on real production data
+after a run — a run **replaces the dev data and resets the dev admin accounts**
+(#239), student experiments from before the run are gone. That is the point of
+the tool.
 
 | Path | Owner | Purpose |
 |---|---|---|
-| `/home/catchlogx/catchlogx-dev-restore.sh` | `catchlogx` | the script |
+| `/home/catchlogx/catchlogx-dev-restore.sh` | `catchlogx`, mode 755 | the script (`install -m 755`) |
 | `/home/catchlogx/backups/` | `catchlogx` | the archives it reads (`*.tar.zst` + `.sha256`) |
 | `~/.local/state/catchlogx-dev-restore/last-restored` | `catchlogx` | which archive was applied last |
+| `~/.local/state/catchlogx-dev-restore/error` | `catchlogx` | error marker: blocks all automatic runs until cleared |
+| `~/.local/state/catchlogx-dev-restore/lock` | `catchlogx` | `flock` file, shared with the dev deploy (`deploy-dev.yml`) |
 | `~/tools/prisma-cli/` | `catchlogx` | pinned Prisma CLI for the migration step |
 | `~/.config/catchlogx-dev-restore/dev-admins.tsv` | `catchlogx`, mode 600 | admin accounts for the diploma team (#239), optional |
+| `~/.config/catchlogx-dev-restore/env` | `catchlogx` | optional `MAIL_TO`/`MAIL_FROM` override for the failure mail |
 
 ## Usage
 
 ```sh
 # as catchlogx on claw
-~/catchlogx-dev-restore.sh                 # newest archive, skip if already applied
+~/catchlogx-dev-restore.sh                 # newest complete archive, skip if already applied
 ~/catchlogx-dev-restore.sh --force         # apply the newest archive again
 ~/catchlogx-dev-restore.sh 20261110T023150Z.tar.zst   # a specific archive
+~/catchlogx-dev-restore.sh --auto          # unattended policy (what the timer runs)
 ```
 
 The run takes roughly a minute: unpack, dump import (~30 s), migration, app
-restart, health check. Output goes to stderr, one line per step.
+restart, health check. Output goes to stderr, one line per step. `--auto`
+refuses `--force` and an explicit archive: nobody is there to sort that out,
+and `--force` on a half-transferred file is the case the mode exists to
+prevent.
 
 ## What it does
 
-1. Picks the newest `~/backups/*.tar.zst` (or the one given) and compares it
-   with `last-restored`; `--force` overrides the skip.
-2. `flock` against a second instance, then verifies the archive against its
-   `.sha256` **before** touching the database.
-3. Unpacks into `/var/tmp` (removed on exit); `env.age` is ignored, dev keeps
+1. Picks an archive: newest first by mtime, but only one whose `.sha256` exists
+   **and** matches. A partially transferred upload (`rsync --partial`, see
+   `PITFALLS.md`) appears under its final name and can be the newest file, so
+   the newest file is not automatically a complete set; without a complete
+   archive nothing happens. `--force`/an explicit archive override the
+   `last-restored` skip.
+2. Takes the `flock` shared with the dev deploy (with a timeout instead of
+   `-n`: an automatic run **skips**, a manual run aborts with an error rather
+   than looking like success).
+3. Verifies the archive against its `.sha256` **before** touching the database
+   (again — the selection already checked it).
+4. Unpacks into `/var/tmp` (removed on exit); `env.age` is ignored, dev keeps
    its own `.env`.
-4. Stops `catchlogx.service` (user unit).
-5. Renames `clx` → `clx_prev`, creates a fresh `clx` (owner `clxadmin`,
+5. Stops `catchlogx.service` (user unit).
+6. Renames `clx` → `clx_prev`, creates a fresh `clx` (owner `clxadmin`,
    `UTF8`/`C.UTF-8`, matching the previous cluster settings) and runs
    `pg_restore --no-owner --no-privileges --role=clxadmin` as `postgres`.
-6. Compares every count in `rowcounts.txt` (including the `FileBlob` byte sum)
+7. Compares every count in `rowcounts.txt` (including the `FileBlob` byte sum)
    with the restored database.
-7. Applies the migrations of the **running release**
+8. Applies the migrations of the **running release**
    (`~current/prisma/schema.prisma`): dev is usually ahead of production, so
    the production schema alone would be missing e.g. `QueryLog` and the SQL
    page would answer 500 (#121).
-8. Restores the `clx_readonly` whitelist (`USAGE` on `public`, `SELECT` on
+9. Restores the `clx_readonly` whitelist (`USAGE` on `public`, `SELECT` on
    `fish_catches`, `samplings`, `river_sites`, `fish_species`).
-9. Creates or updates the **dev admin accounts** of the diploma team from
-   `dev-admins.tsv` (#239, see below); skipped when the file is missing.
-10. Starts the app, polls `127.0.0.1:40873` for 30 s, and only then drops
-   `clx_prev` and writes `last-restored`.
+10. Creates or updates the **dev admin accounts** of the diploma team from
+    `dev-admins.tsv` (#239, see below); skipped when the file is missing.
+11. Starts the app, polls `127.0.0.1:40873` for 30 s, and only then drops
+    `clx_prev`, writes `last-restored` and removes a leftover error marker.
 
-Any failure before step 10 leaves `clx_prev` in place and starts the app again
-(the exit trap). The way back is:
+Any failure before step 11 leaves `clx_prev` in place (the exit trap), and a
+manual run starts the app again. An **automatic** run does not: after the swap
+it keeps the app stopped and stops it again if the health check had already
+started it, because a database that failed verification must not serve. The
+way back is in "Way back" below.
+
+## Automatic nightly restore (#248)
+
+Two user units in this directory, installed as `catchlogx`:
 
 ```sh
-psql -d postgres \
-  -c 'DROP DATABASE IF EXISTS clx WITH (FORCE)' \
-  -c 'ALTER DATABASE clx_prev RENAME TO clx'
-systemctl --user start catchlogx.service
+install -m 755 deploy/vps/dev-restore/catchlogx-dev-restore.sh ~/catchlogx-dev-restore.sh
+install -m 644 deploy/vps/dev-restore/catchlogx-dev-restore.{service,timer} \
+  ~/.config/systemd/user/
+systemctl --user daemon-reload
+# first run by hand, supervised, in a quiet window - then the timer
+systemctl --user start catchlogx-dev-restore.service
+journalctl --user -u catchlogx-dev-restore.service -n 40
+systemctl --user enable --now catchlogx-dev-restore.timer
+systemctl --user list-timers catchlogx-dev-restore.timer
 ```
+
+The script has to be `755`: the git mode is `644`, and the units call it
+directly.
+
+- **Window:** five ticks in 04:00, 04:30, 05:00, 05:30 and 06:00 UTC. No
+  `Persistent=`, no `RandomizedDelaySec` — a missed tick is not replayed hours
+  later, and repeat ticks inside the window are cheap skips. The window sits
+  after the off-site prune (03:30 UTC, `deploy/vps/offsite-backup/`), so
+  rotation never deletes an archive a run is reading.
+- **Two exit classes.** Skips (exit 0, no marker, no mail): no complete archive
+  yet, lock held by the dev deploy, archive already applied, error marker
+  present. Everything else (exit ≠ 0, a `die`, an abort by signal) writes the
+  marker `~/.local/state/catchlogx-dev-restore/error` and sends **exactly one**
+  mail per failed archive — from the exit trap, so failures before the swap and
+  signals are covered too. Success is silent.
+- **Mail** goes out as `noreply@catchlogx.graf.priv.at` to
+  `georg@graf.priv.at`; override with `MAIL_TO`/`MAIL_FROM` in
+  `~/.config/catchlogx-dev-restore/env` (read by the unit). It is best effort:
+  a failing mail path is logged and changes nothing about the run's status —
+  the marker, the stopped app and the journal are the primary signals. Delivery
+  from `claw` is verified (`DECISIONS.md`, 2026-11-10); what was never proven
+  is the local `sendmail` binary path out of a user unit.
+- **Marker:** one failed archive must not be retried (and mailed) by every
+  following tick, and a later tick must never drop the `clx_prev` that the
+  failed run left. The marker therefore blocks **all** automatic runs until a
+  manual run succeeds or the file is deleted; the dev deploy refuses to restart
+  the app while it exists. `--force` alone does not remove it.
+- **Lock:** the restore and the migrations/publish/restart/health part of the
+  dev deploy take the same `flock` file. A restore that cannot get it within
+  1800 s skips; the deploy fails loudly instead (it must not silently not
+  deploy). **Until `deploy-dev.yml` is on `master`, the serialisation is
+  one-sided** — the deploy does not take the lock yet, so only the restore
+  waits (`PITFALLS.md`, `workflow_run` entry).
 
 ## Dev admin accounts (#239)
 
@@ -83,8 +145,9 @@ jakob	jakob@example.org	Jakob Cezawa	$2b$10$...
   hash in the file is the initial password.
 - A production user with the same username is overwritten on dev (only on dev).
 - A production user with the same **e-mail** aborts the run (unique key) —
-  `clx_prev` stays, the app is started again on the old database. Use a
-  different address in the file.
+  `clx_prev` stays, a manual run restarts the app on the old database, an
+  automatic run keeps it stopped and writes the marker (#248). Use a different
+  address in the file.
 - Use real addresses: the dev mail path works, so the password reset is usable.
 - Mode other than 600/400, a malformed line or a hash that is not bcrypt
   aborts the run before the app is started.
@@ -101,6 +164,29 @@ Each student sends only username, e-mail, name and the **hash**, never the
 password. After changing the file, the accounts appear with the next restore
 run (`--force` to apply the current archive again).
 
+## Way back
+
+A failed run leaves the app stopped on purpose; `clx_prev` is the database the
+app served before. To go back to it:
+
+```sh
+psql -d postgres \
+  -c 'DROP DATABASE IF EXISTS clx WITH (FORCE)' \
+  -c 'ALTER DATABASE clx_prev RENAME TO clx'
+systemctl --user start catchlogx.service
+```
+
+The error marker stays in place on purpose (it names the archive and the reason).
+Delete it only after the state is understood — the next automatic run is a
+retry of the same archive:
+
+```sh
+cat ~/.local/state/catchlogx-dev-restore/error
+rm ~/.local/state/catchlogx-dev-restore/error
+```
+
+A successful run — manual or automatic — removes the marker itself.
+
 ## Prerequisites
 
 - Plaintext archives from #192 (`catchlogx-backup` on the BOKU host). Before
@@ -115,8 +201,20 @@ run (`--force` to apply the current archive again).
   and mapped by `local all catchlogx peer` in `/etc/postgresql/16/main/pg_hba.conf`
   (the default `local all all scram-sha-256` would ask for a password). After
   the change: `systemctl reload postgresql@16-main`.
-  **No OS sudo is needed** — the app user has no root rights on this host, only
-  database superuser on the dev instance. The script checks both at start.
+- **No OS sudo for `catchlogx` — this is the intended state, not a
+  prerequisite to create.** `/etc/sudoers.d/catchlogx` and `-nginx-logs` are
+  removed since 2026-11-10 (`PITFALLS.md`, `DECISIONS.md`); the app user has
+  database superuser on the dev instance and no root rights. Counter-probes on
+  the host:
+
+  ```sh
+  sudo -n true                                  # must fail: "a password is required"/not allowed
+  sudo -l -U catchlogx                          # not allowed to run sudo
+  loginctl show-user catchlogx -p Linger        # Linger=yes, so user timers survive reboot
+  ```
+
+  The script needs neither: it only uses `psql`/`pg_restore` as itself and
+  `systemctl --user`.
 - The Prisma CLI is not part of the standalone release. Install it once, pinned
   to the version in `package-lock.json`:
   ```sh
@@ -126,23 +224,36 @@ run (`--force` to apply the current archive again).
 
 ## Known limits
 
-- **Manual**: nothing runs by itself. Add a `~/.config/systemd/user/*.timer` if
-  that ever changes — the script is timer-safe (`flock`, skip-if-applied).
-- No alerting on this host; a failure is a non-zero exit and a log line.
-- The restore brings production **data**, not the production schema: step 7
+- **The dev deploy shares the lock but does not yet wait for it.** The block in
+  `.github/workflows/deploy-dev.yml` that takes the `flock` only takes effect
+  once that file is on `master` (`workflow_run` resolves the workflow from the
+  default branch, `PITFALLS.md`). Until then a deploy inside 04:00–06:00 UTC can
+  still run next to a restore; the restore side already waits and then skips.
+- **A reboot restarts `catchlogx.service` even with an error marker present**
+  (if the unit is enabled, which is not provable from this repo). The marker
+  stops the nightly restore and the dev deploy, not systemd. After a failed
+  nightly run, do the "Way back" step before rebooting `claw`.
+- The restore brings production **data**, not the production schema: step 8
   migrates forward to whatever `dev` is deployed. A release with a migration
   that cannot run against the production data will fail here (`clx_prev` intact,
   the app **left stopped**, not restarted against a database it cannot serve).
-- **That failure is current (2026-11-15, #210).** Since #202 the release carries
-  `Sampling.importId NOT NULL`, which `prisma migrate deploy` cannot add while
-  the restored database holds 10 497 samplings (`23502`, Prisma `P3018`; every
-  later attempt answers `P3009` until `prisma migrate resolve --rolled-back
-  20261114230855_imports_model`). Until the production cutover (#200), a re-seed
-  needs the **wipe route** in `deploy/prod/cutover/README.md` (§1 +
-  "Phase 1c"): restore, then `TRUNCATE TABLE fish_catches, samplings,
-  river_sites RESTART IDENTITY`, drop the `Uploads` rows/blobs, reload
-  `fish_species` from `assets/species.json`, then migrate. That sequence was
-  rehearsed on dev on 2026-11-15 and is what Phase 2 will do on production.
+- **The `Sampling.importId NOT NULL` block is history (2026-11-15, #210), not
+  the current state.** Runs through again since the post-cutover data set;
+  HANDOFF has the last documented green run. The rule it established stays: a
+  release whose migration the restored data blocks leaves the app stopped and
+  `clx_prev` in place. A re-seed then needs the **wipe route** in
+  `deploy/prod/cutover/README.md` (§1 + "Phase 1c"): restore, then
+  `TRUNCATE TABLE fish_catches, samplings, river_sites RESTART IDENTITY`, drop
+  the `Uploads` rows/blobs, reload `fish_species` from `assets/species.json`,
+  then migrate.
+- A partially transferred upload can look like the newest archive. The
+  candidate check (`.sha256` present and matching) makes the restore independent
+  of the transfer's file name, but it cannot make an upload complete: while a
+  set is in transit the tick skips. Worse, the `rrsync -no-overwrite` retry
+  never repairs a leftover fragment (see `PITFALLS.md`) — that side is a
+  follow-up outside #248.
+- The failure mail is best effort (see "Automatic nightly restore"): a broken
+  mail path leaves the marker and the stopped app, nothing else.
 
 # Dev copy for your own machine (#235)
 

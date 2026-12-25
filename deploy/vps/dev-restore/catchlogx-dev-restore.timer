@@ -1,0 +1,21 @@
+# User unit: install as ~catchlogx/.config/systemd/user/catchlogx-dev-restore.timer
+# and `systemctl --user enable --now catchlogx-dev-restore.timer` as catchlogx
+# (after one supervised run of the service). See deploy/vps/dev-restore/README.md.
+[Unit]
+Description=Nightly re-seed of the CatchLogX dev database (04:00-06:00 UTC)
+
+[Timer]
+# Five ticks: 04:00, 04:30, 05:00, 05:30 and 06:00 UTC. Deliberately two
+# calendars — `04..06:00/30` would also fire at 06:30. The UTC suffix is
+# mandatory: the host runs CET, and the window has to sit after the off-site
+# prune (03:30 UTC) so rotation never deletes the archive a run is reading.
+OnCalendar=*-*-* 04,05:00,30:00 UTC
+OnCalendar=*-*-* 06:00:00 UTC
+# No Persistent= (default false) on purpose: a missed tick is not replayed
+# hours later on a busy dev instance. The next window is a day away, and repeat
+# ticks inside the window are cheap skips (`last-restored`, error marker).
+# No RandomizedDelaySec either — the window itself is the point.
+Unit=catchlogx-dev-restore.service
+
+[Install]
+WantedBy=timers.target
